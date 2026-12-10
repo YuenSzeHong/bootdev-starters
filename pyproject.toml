@@ -1,0 +1,20 @@
+[project]
+name = "bootdev-starters"
+version = "0.1.0"
+description = "Read Boot.dev lessons locally, download starter files, and track progress"
+readme = "README.md"
+authors = [
+    { name = "YuenSzeHong", email = "szehong26@gmail.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "filelock>=3.13",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+bootdev-starters = "bootdev_starters.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
