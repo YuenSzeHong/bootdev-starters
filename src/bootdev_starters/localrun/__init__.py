@@ -120,7 +120,7 @@ def run_code_output(args: object, lesson: dict) -> int:
         return submit_lesson_result(
             args,
             lesson,
-            input_text="",
+            input_text=outcome.stdout,
             directory=directory,
         )
     print_local_progress_notice()
@@ -151,7 +151,7 @@ def run_tests(args: object, lesson: dict) -> int:
         return submit_lesson_result(
             args,
             lesson,
-            input_text="",
+            input_text=outcome.stdout,
             directory=directory,
         )
     print_local_progress_notice()

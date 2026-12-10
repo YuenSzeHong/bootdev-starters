@@ -77,7 +77,15 @@ class CodeTests(unittest.TestCase):
                 directory=Path(temporary),
             )
         self.assertEqual(
-            payload["files"], [{"name": "main.py", "content": "starter"}]
+            payload["files"],
+            [
+                {
+                    "name": "main.py",
+                    "content": "starter",
+                    "isHidden": False,
+                    "isReadonly": False,
+                }
+            ],
         )
         self.assertEqual(payload["codeLastModAt"], "2026-02-02T00:00:00Z")
 
@@ -89,9 +97,50 @@ class CodeTests(unittest.TestCase):
                 self.lesson(), input_text="out", directory=root
             )
         self.assertEqual(
-            payload["files"], [{"name": "main.py", "content": "local"}]
+            payload["files"],
+            [
+                {
+                    "name": "main.py",
+                    "content": "local",
+                    "isHidden": False,
+                    "isReadonly": False,
+                }
+            ],
         )
         self.assertEqual(payload["input"], "out")
+
+    def test_payload_includes_all_files_with_flags(self) -> None:
+        # Mirrors the web editor submission: every file is sent as a full
+        # editor object (name/content/isHidden/isReadonly), including
+        # readonly test harness files.
+        lesson = self.lesson()
+        lesson["type"] = "type_code_tests"
+        lesson["lessonDataCode"]["starterFiles"] = [
+            {"name": "main.py", "content": "local"},
+            {"name": "main_test.py", "content": "tests", "isReadonly": True},
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = build_payload(
+                lesson, input_text="test output", directory=Path(temporary)
+            )
+        self.assertEqual(payload["input"], "test output")
+        self.assertEqual(
+            payload["files"],
+            [
+                {
+                    "name": "main.py",
+                    "content": "local",
+                    "isHidden": False,
+                    "isReadonly": False,
+                },
+                {
+                    "name": "main_test.py",
+                    "content": "tests",
+                    "isHidden": False,
+                    "isReadonly": True,
+                },
+            ],
+        )
 
     def test_rejects_unsafe_starter_paths(self) -> None:
         lesson = self.lesson()
@@ -151,7 +200,14 @@ class SQLTests(unittest.TestCase):
         self.assertEqual(payload["rows"], [["1"]])
         self.assertEqual(
             payload["files"],
-            [{"name": "001_main.sql", "content": "SELECT 1;"}],
+            [
+                {
+                    "name": "001_main.sql",
+                    "content": "SELECT 1;",
+                    "isHidden": False,
+                    "isReadonly": False,
+                }
+            ],
         )
         self.assertEqual(payload["codeLastModAt"], "2026-02-02T00:00:00Z")
 

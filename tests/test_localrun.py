@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import io
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from bootdev_starters.localrun import (
@@ -13,6 +15,7 @@ from bootdev_starters.localrun import (
     output_matches,
     repository_url,
 )
+from bootdev_starters.localrun.sql_runner import sql_code
 
 
 def github_lesson() -> dict:
@@ -68,6 +71,35 @@ class RepositoryUrlTests(unittest.TestCase):
         with patch("sys.stdin", io.StringIO("")):
             with self.assertRaises(RuntimeError):
                 repository_url(self.args(), github_lesson())
+
+
+class SqlCodeTests(unittest.TestCase):
+    def test_executes_numbered_files_in_name_order(self) -> None:
+        # Payload starter order lists 002_main.sql before 001_up.sql; the
+        # SELECT must still run after the CREATE TABLE.
+        lesson = {
+            "type": "type_code_sql",
+            "lessonDataCodeSQL": {
+                "progLang": "sql",
+                "starterFiles": [
+                    {"name": "002_main.sql", "content": "SELECT age FROM users;"},
+                    {
+                        "name": "001_up.sql",
+                        "content": "CREATE TABLE users (age INTEGER);",
+                    },
+                ],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "002_main.sql").write_text(
+                "SELECT age FROM users;", encoding="utf-8"
+            )
+            (directory / "001_up.sql").write_text(
+                "CREATE TABLE users (age INTEGER);", encoding="utf-8"
+            )
+            code = sql_code(lesson, directory)
+        self.assertLess(code.index("CREATE TABLE"), code.index("SELECT"))
 
 
 class OutputTests(unittest.TestCase):

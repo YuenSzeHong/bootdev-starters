@@ -35,14 +35,16 @@ def sql_api(code: str) -> dict:
 
 def sql_code(lesson: dict, directory: Path) -> str:
     files = collect_code_files(lesson, directory)
-    statements = [
-        str(file.get("content", ""))
-        for file in files
-        if str(file.get("name", "")).lower().endswith(".sql")
-    ]
-    if not statements:
+    # Starter order in the payload lists the main file first, but numbered
+    # files (001_up.sql, 002_main.sql, ...) must execute in name order or
+    # the SELECT runs before the CREATE TABLE it depends on.
+    sql_files = sorted(
+        (file for file in files if str(file.get("name", "")).lower().endswith(".sql")),
+        key=lambda file: str(file.get("name", "")),
+    )
+    if not sql_files:
         raise RuntimeError("No .sql starter files were found")
-    return "\n".join(statements)
+    return "\n".join(str(file.get("content", "")) for file in sql_files)
 
 
 def render_sql_table(result: dict) -> None:

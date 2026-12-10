@@ -88,7 +88,16 @@ def collect_code_files(lesson: dict, directory: Path) -> list[dict]:
             content = entry.get("content")
             if not isinstance(content, str):
                 content = ""
-        files.append({"name": name, "content": content})
+        # Match the web editor's file objects, which carry the hidden /
+        # readonly flags alongside name and content.
+        files.append(
+            {
+                "name": name,
+                "content": content,
+                "isHidden": entry.get("isHidden") is True,
+                "isReadonly": entry.get("isReadonly") is True,
+            }
+        )
     if not files:
         raise PayloadError(
             f"No starter files found in {directory}; run the lesson download first"
@@ -120,6 +129,10 @@ def build_payload(
         return {"input": input_text.strip()}
 
     if lesson_type in {"type_code", "type_code_tests"}:
+        # ``input`` is the captured stdout of the local run (program output
+        # for type_code, test-runner output for type_code_tests), mirroring
+        # the web editor, which submits the output it collected from its
+        # in-browser run. Sending "" fails grading even for correct files.
         payload = {
             "input": input_text or "",
             "files": collect_code_files(lesson, directory),
