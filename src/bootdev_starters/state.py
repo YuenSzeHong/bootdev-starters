@@ -72,7 +72,7 @@ def current_lesson(
             marker_course = marker.get("course")
             marker_path = marker["lesson"]
             if not marker_course or marker_course == course.get("slug"):
-                for index, (lesson, chapter_slug) in enumerate(course_lessons(course)):
+                for lesson, chapter_slug in course_lessons(course):
                     lesson_path = f"{chapter_slug}/{lesson.get('slug', '')}"
                     if lesson_path == marker_path:
                         marker_lesson_uuid = lesson.get("uuid")
@@ -81,7 +81,7 @@ def current_lesson(
             marker_course = None
             if "\t" in marker:
                 marker_course, marker = marker.split("\t", 1)
-            for index, (lesson, chapter_slug) in enumerate(course_lessons(course)):
+            for lesson, chapter_slug in course_lessons(course):
                 lesson_path = f"{chapter_slug}/{lesson.get('slug', '')}"
                 if (not marker_course or marker_course == course.get("slug")) and lesson_path == marker:
                     marker_lesson_uuid = lesson.get("uuid")

@@ -2,13 +2,13 @@
 
 非官方的 [Boot.dev](https://www.boot.dev) 命令行客户端：浏览课程、下载 starter files（不含答案）、在本地运行课时。
 
-当前版本**无需登录**，只使用 Boot.dev 的公开接口。登录、进度同步和提交功能仍在开发中。
+**匿名模式**只使用公开接口，可以浏览课程、下载 starter files、在本地练习；**登录后**还能读取课程进度、把完成的课时提交到 Boot.dev。登录凭据与官方 CLI 共用同一份配置文件，但不需要安装官方 CLI。
 
 > 本项目与 Boot.dev 官方无关。请遵守 Boot.dev 的服务条款，下载内容仅用于个人学习。
 
 ## 安装
 
-需要 Python 3.11+。
+需要 Python 3.11+。3.11 是能覆盖本项目所用语法和标准库的最低版本，开发环境使用 3.12；代码没有使用 3.12+ 的专属特性，因此保留更宽的系统兼容性。
 
 **方式一：uv（推荐）**
 
@@ -43,6 +43,9 @@ pipx install .
 ## 快速开始
 
 ```bash
+# 0. 可选：登录（不登录也能下载和本地练习）
+bootdev-starters login
+
 # 1. 找一门课
 bootdev-starters courses python
 
@@ -53,8 +56,11 @@ bootdev-starters init learn-memory-management-c
 # 3. 下载下一课时
 bootdev-starters next
 
-# 4. 如果这一课是选择题，在本地做
-bootdev-starters choice <lesson-uuid>
+# 4. 如果这一课是选择题，在本地做；--submit 会同时提交
+bootdev-starters choice <lesson-uuid> --submit
+
+# 5. 查看 Boot.dev 上的课程进度
+bootdev-starters progress
 ```
 
 `init`、`next`、`prev`、`refetch` 会在当前目录写入 `.bootdev-current`，后续命令会自动识别课程和当前课时。
@@ -72,7 +78,112 @@ bootdev-starters choice <lesson-uuid>
 
 省略课程参数时，默认使用 **Learn Memory Management in C**（`learn-memory-management-c`）。
 
+## 全局选项
+
+全局选项必须写在子命令**前面**：
+
+```bash
+bootdev-starters --anonymous progress
+bootdev-starters --config ./test-config.yaml status
+```
+
+| 选项 | 说明 |
+|---|---|
+| `--config PATH` | 指定配置文件；优先级高于 `BOOTDEV_CONFIG` 和默认路径 |
+| `--anonymous` | 忽略已保存的凭据，所有请求都走匿名公开接口 |
+| `--no-submit` | 禁止任何提交；`choice`/`text` 的 `--submit` 和 `submit` 命令都会被拒绝 |
+
+`--no-submit` 适合只想本地练习、担心误写进度的场景。`submit --dry-run` 不受它影响。
+
 ## 命令参考
+
+### `login` — 登录
+
+```bash
+bootdev-starters login            # 交互式粘贴登录码
+bootdev-starters login <code>     # 直接传入登录码（适合脚本）
+```
+
+1. 打开终端提示的地址（默认 <https://boot.dev/cli/login>），用 Boot.dev 账号登录。
+2. 页面会显示一个一次性登录码，复制并粘贴到终端。
+3. 登录成功后，access token、refresh token 和刷新时间会写入配置文件。
+
+登录码只用于换取 token；密码不会经过本客户端。凭据文件权限为 `0600`，并与官方 CLI 共用同一份 YAML。
+
+### `logout` — 登出
+
+```bash
+bootdev-starters logout
+```
+
+先尽力调用服务端登出接口，然后清空本地的 `access_token`、`refresh_token` 和 `last_refresh`。即使网络不可用，本地凭据也会被清除。
+
+### `status` — 查看登录状态
+
+```bash
+bootdev-starters status
+bootdev-starters status --json
+```
+
+显示当前模式（`authenticated` / `anonymous`）、配置文件路径、账号 handle。token 过期时会提示重新登录。
+
+### `progress` — 查看课程进度
+
+```bash
+bootdev-starters progress                    # 当前课程
+bootdev-starters progress <course>           # 指定课程
+bootdev-starters progress --json             # 原始进度 JSON
+bootdev-starters progress --feed --limit 10  # 最近完成记录
+```
+
+输出包含必修课时的完成数、百分比、下一个未完成课时，以及每章的完成情况。`--feed` 显示最近完成课时的用户、课程和事件 UUID。
+
+进度只统计 `isRequired` 的课时；`isComplete` 且未 `isReset` 才算完成。
+
+### `submit` — 提交课时
+
+```bash
+bootdev-starters submit [lesson] [options]
+```
+
+省略 `lesson` 时，使用当前目录的 `.bootdev-current` 或本地文件匹配结果。
+
+| 选项 | 说明 |
+|---|---|
+| `-a, --answer VALUE` | 选择题答案，可重复；支持选项序号（`2`）或完整答案文本 |
+| `--input TEXT` | 文本题、面试题的回答；代码题的附加输入 |
+| `--input-file FILE` | 从文件读取回答 |
+| `--directory DIR` | 代码题读取文件的目录，默认 `.` |
+| `--dry-run` | 只打印将发送的 JSON，不发请求；无需登录 |
+
+示例：
+
+```bash
+# 选择题：按题目顺序传入答案
+bootdev-starters submit <lesson> -a 2 -a "for loop"
+
+# 文本题：直接传回答，或从 stdin 读取
+bootdev-starters submit <lesson> --input "A mutex guards shared state."
+
+# 代码题：读取当前目录的 starter files
+bootdev-starters submit <lesson> --directory .
+
+# 先检查请求体
+bootdev-starters submit <lesson> -a 1 --dry-run
+```
+
+支持的课型：
+
+- `type_choice`：提交 `{"inputs": [...]}`。
+- `type_text_input` / `type_interview_chat`：提交 `{"input": "..."}`。
+- `type_code` / `type_code_tests`：提交文件内容、`codeLastModAt` 和可选的 `input`。
+- `type_cli`：桥接官方 CLI，执行 `bootdev submit <lesson-uuid>`；未安装官方 CLI 时会给出安装提示。
+
+代码题只提交课时定义的 starter files：按文件名读取 `--directory` 下的文件，缺失时回退到 starter 内容；不会扫描额外创建的文件。
+
+`type_shell`、`type_code_sql`、`type_github_checks` 需要的编辑器/终端状态目前无法可靠重建，会明确报错，不会发送不完整的提交。
+
+提交成功时返回 `resultSlug: success`；`failure` 或 `system-error` 会以退出码 `1` 结束。`noop` 表示服务端没有产生新的完成记录（例如重复提交）。
 
 ### `courses` — 列出课程
 
@@ -153,18 +264,18 @@ bootdev-starters current [course] --directory DIR
 ### `choice` — 本地选择题
 
 ```bash
-bootdev-starters choice <lesson>
+bootdev-starters choice <lesson> [--submit]
 ```
 
-逐题作答，最后打印得分。**结果只保存在本地，不会提交到 Boot.dev。**
+逐题作答，最后打印得分。未登录时结果只保存在本地；登录后若在交互式终端运行，结束时会询问是否提交。`--submit` 跳过询问直接提交；显式要求提交但未登录（或带了 `--no-submit`）时会报错并以退出码 `1` 结束。
 
 ### `text` — 本地文本题
 
 ```bash
-bootdev-starters text <lesson>
+bootdev-starters text <lesson> [--submit]
 ```
 
-显示题目，接收一次输入，然后提示未提交。仅用于本地练习。
+显示题目并接收一次输入。未登录时仅用于本地练习；登录后会询问是否提交，`--submit` 跳过询问。显式提交失败时退出码为 `1`。
 
 ### `shell` — 运行 shell 课时
 
@@ -255,17 +366,18 @@ Ollama 需要显式指定：`--llm-provider ollama`，默认地址 `http://local
 
 ## 课型支持
 
-所有课型都可以下载 starter files，但只有以下课型能在本地运行：
+所有课型都可以下载 starter files。本地运行和提交的支持情况：
 
-| 课型 | 本地运行 | 说明 |
-|---|---|---|
-| `type_choice` | ✅ `choice` | 本地判分，不提交 |
-| `type_text_input` | ✅ `text` | 只收集输入，不提交 |
-| `type_shell` | ✅ `shell` | 本机 / Docker / Podman / WSL |
-| `type_interview_chat` | ✅ `interview` | 需要 LLM |
-| `type_cli` | ❌ | 依赖 Boot.dev 云端检查，会提示无法本地完成 |
-| `type_github_checks` | ❌ | 同上 |
-| `type_code` / `type_code_sql` / `type_code_tests` | ❌ | 可以下载 starter files，暂无本地运行器 |
+| 课型 | 本地运行 | 提交 | 说明 |
+|---|---|---|---|
+| `type_choice` | ✅ `choice` | ✅ `submit` / `choice --submit` | 本地判分后提交答案 |
+| `type_text_input` | ✅ `text` | ✅ `submit` / `text --submit` | 提交单段文本 |
+| `type_interview_chat` | ✅ `interview` | ✅ `submit --input` | 本地面试需要 LLM；提交最终回答 |
+| `type_shell` | ✅ `shell` | ❌ | 提交需要逐条 `shellResults`，暂不支持 |
+| `type_cli` | 官方 CLI | ✅ 桥接 | 执行 `bootdev submit <lesson-uuid>` |
+| `type_code` / `type_code_tests` | ❌ | ✅ `submit` | 读取本地 starter files 后提交 |
+| `type_code_sql` | ❌ | ❌ | 需要浏览器表格编辑器的 `headings`/`rows` |
+| `type_github_checks` | ❌ | ❌ | 需要 GitHub 仓库检查 |
 
 ## 常见问题
 
@@ -273,9 +385,9 @@ Ollama 需要显式指定：`--llm-provider ollama`，默认地址 `http://local
 
 免费课时需要在 Boot.dev 网页上完成。命令会打印课程链接后退出。
 
-**为什么提示 “requires Boot.dev cloud checks”？**
+**为什么 `type_cli` 提示需要官方 CLI？**
 
-`type_cli` 和 `type_github_checks` 依赖 Boot.dev 的服务端校验，目前无法在本地完成或提交。
+`type_cli` 的检查逻辑（跑命令、比对输出）在官方 CLI 里。本客户端不重写这套检查，而是把提交桥接给 `bootdev submit <lesson-uuid>`；运行课时也建议用官方 `bootdev run`。`type_github_checks` 则需要 GitHub 仓库检查，只能在 Boot.dev 网页完成。
 
 **`next` 提示 “Could not find the current lesson”？**
 
@@ -291,18 +403,41 @@ httpx 会读取 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 环境变量。
 
 **会读取我的 Boot.dev 凭据吗？**
 
-当前版本不会。登录和提交功能完成后，会与官方 CLI 共用 `~/.bootdev.yaml`，但不会要求安装官方 CLI。
+只有登录、读取进度和提交时会读取。匿名命令不会附带 token；加 `--anonymous` 可以强制忽略已保存的凭据。凭据与官方 CLI 共用同一份配置文件，但不需要安装官方 CLI。
+
+**配置文件在哪里？**
+
+查找顺序：
+
+1. `--config PATH`
+2. `BOOTDEV_CONFIG`
+3. `$XDG_CONFIG_HOME/bootdev/config.yaml`
+4. `~/.config/bootdev/config.yaml`
+5. `~/.bootdev.yaml`
+
+都没有时，会创建 `$XDG_CONFIG_HOME/bootdev/config.yaml`（设置了 XDG 时）或 `~/.bootdev.yaml`。文件以 `0600` 原子写入，未知键（例如官方的 `color`）会保留。
 
 ## 退出码
 
 | 退出码 | 含义 |
 |---|---|
-| `0` | 成功（包括 `current` 找不到当前课时） |
-| `1` | 运行时错误、网络错误、文件冲突、外部命令失败 |
+| `0` | 成功（包括 `current` 找不到当前课时、提交结果为 `noop`） |
+| `1` | 运行时错误、网络错误、文件冲突、外部命令失败、提交结果为 `failure`/`system-error` |
 
 错误信息输出到 stderr，格式为 `error: ...`。
 
+## 开发
+
+```bash
+uv sync
+uv run ruff check src tests
+uv run ty check src tests
+uv run python -m unittest discover -s tests
+```
+
+`ruff` 负责 lint，`ty` 负责类型检查。提交前建议三条都跑一遍。
+
 ## 开发者文档
 
-- [docs/architecture.md](docs/architecture.md)：模块划分、依赖方向、httpx 选型
+- [docs/architecture.md](docs/architecture.md)：模块划分、依赖方向、认证/刷新流程、httpx 选型
 - [docs/progress-model.md](docs/progress-model.md)：官方前端进度模型、提交流程、端点与 payload

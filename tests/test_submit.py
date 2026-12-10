@@ -1,0 +1,131 @@
+"""Tests for submission payload construction."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from bootdev_starters.submit import (
+    PayloadError,
+    UnsupportedLesson,
+    build_payload,
+    submission_body,
+)
+
+
+def choice_lesson() -> dict:
+    return {
+        "uuid": "lesson",
+        "type": "type_choice",
+        "lastMod": "2026-01-01T00:00:00Z",
+        "lessonDataMultipleChoice": {
+            "questions": [
+                {"question": "q1", "answers": ["a", "b"], "answer": "b"},
+                {"question": "q2", "answers": ["c", "d"], "answer": "d"},
+            ]
+        },
+    }
+
+
+class ChoiceTests(unittest.TestCase):
+    def test_accepts_indexes_and_exact_text(self) -> None:
+        payload = build_payload(choice_lesson(), answers=["2", "d"])
+        self.assertEqual(payload, {"inputs": ["b", "d"]})
+
+    def test_rejects_wrong_answer_count(self) -> None:
+        with self.assertRaises(PayloadError):
+            build_payload(choice_lesson(), answers=["2"])
+
+    def test_rejects_unknown_answer(self) -> None:
+        with self.assertRaises(PayloadError):
+            build_payload(choice_lesson(), answers=["z", "d"])
+
+
+class TextTests(unittest.TestCase):
+    def test_text_payload(self) -> None:
+        lesson = {"type": "type_text_input", "lastMod": "2026-01-01T00:00:00Z"}
+        self.assertEqual(
+            build_payload(lesson, input_text="hello"), {"input": "hello"}
+        )
+
+    def test_text_needs_an_answer(self) -> None:
+        lesson = {"type": "type_text_input"}
+        with self.assertRaises(PayloadError):
+            build_payload(lesson)
+
+
+class CodeTests(unittest.TestCase):
+    def lesson(self) -> dict:
+        return {
+            "uuid": "lesson",
+            "type": "type_code",
+            "lastMod": "2026-01-01T00:00:00Z",
+            "codeLastMod": "2026-02-02T00:00:00Z",
+            "lessonDataCode": {
+                "starterFiles": [{"name": "main.py", "content": "starter"}]
+            },
+        }
+
+    def test_uses_starter_content_when_local_file_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = build_payload(
+                self.lesson(),
+                input_text="",
+                directory=Path(temporary),
+            )
+        self.assertEqual(
+            payload["files"], [{"name": "main.py", "content": "starter"}]
+        )
+        self.assertEqual(payload["codeLastModAt"], "2026-02-02T00:00:00Z")
+
+    def test_prefers_local_file_content(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "main.py").write_text("local", encoding="utf-8")
+            payload = build_payload(
+                self.lesson(), input_text="out", directory=root
+            )
+        self.assertEqual(
+            payload["files"], [{"name": "main.py", "content": "local"}]
+        )
+        self.assertEqual(payload["input"], "out")
+
+    def test_rejects_unsafe_starter_paths(self) -> None:
+        lesson = self.lesson()
+        lesson["lessonDataCode"]["starterFiles"] = [
+            {"name": "../escape.py", "content": "x"}
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaises(RuntimeError):
+                build_payload(lesson, directory=Path(temporary))
+
+
+class UnsupportedTests(unittest.TestCase):
+    def test_shell_is_unsupported(self) -> None:
+        with self.assertRaises(UnsupportedLesson):
+            build_payload({"type": "type_shell"})
+
+    def test_sql_is_unsupported(self) -> None:
+        with self.assertRaises(UnsupportedLesson):
+            build_payload({"type": "type_code_sql"})
+
+    def test_github_checks_is_unsupported(self) -> None:
+        with self.assertRaises(UnsupportedLesson):
+            build_payload({"type": "type_github_checks"})
+
+
+class SubmissionBodyTests(unittest.TestCase):
+    def test_injects_content_mod_and_timezone(self) -> None:
+        lesson = {"lastMod": "2026-01-01T00:00:00Z"}
+        with patch.dict(os.environ, {"TZ": "Asia/Tokyo"}):
+            body = submission_body(lesson, {"input": "x"})
+        self.assertEqual(body["contentLastMod"], "2026-01-01T00:00:00Z")
+        self.assertEqual(body["userTimezone"], "Asia/Tokyo")
+        self.assertEqual(body["input"], "x")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -175,7 +175,7 @@ def render_bitwise_operations(widget: dict) -> str:
             if widget.get("operator") == "and"
             else (a == "1" or b == "1")
         ) else "0"
-        for a, b in zip(left, right)
+        for a, b in zip(left, right, strict=False)
     )
     return widget_details(
         widget.get("title", "Bitwise operation"),

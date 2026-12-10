@@ -85,16 +85,39 @@ POST /v1/lessons/{lessonUUID}/
 
 ## payload 形状
 
+前端调用点（beautify 后的 bundle）：
+
+```js
+he = e => submitCallback({inputs: e})                       // 选择题
+de = e => submitCallback({input: e})                        // 文本 / 面试
+ue = (e, t) => submitCallback({input: e, files: t, codeLastModAt})
+ge = (e, t, n) => submitCallback({files: n, headings: e, rows: t, codeLastModAt})
+_e = e => submitCallback({shellResults: e})                 // shell
+```
+
+对应 payload：
+
 | 课型 | payload |
 |---|---|
-| `type_choice` | 裸答案字符串数组（展开为 `{"0": "...", ...}`） |
-| `type_text_input` | 单空 `{input}`；多空 `{inputs: [...]}` |
-| `type_interview_chat` | `{input}` |
-| `type_shell` | `{shellResults: [...]}` |
-| `type_code` / `type_code_tests` | `{input, files: [{name, content}], codeLastModAt}` |
-| `type_code_sql` | `{files, headings, rows, codeLastModAt}` |
+| `type_choice` | `{"inputs": [answer, ...]}` |
+| `type_text_input` | `{"input": "..."}` |
+| `type_interview_chat` | `{"input": "..."}` |
+| `type_shell` | `{"shellResults": [...]}` |
+| `type_code` / `type_code_tests` | `{"input"?, "files": [{name, content}], "codeLastModAt"?}` |
+| `type_code_sql` | `{"files", "headings", "rows", "codeLastModAt"}` |
+| `type_cli` | 由官方 CLI 构造 `cliResults` |
 
-`contentLastMod` 与 `userTimezone` 由提交层统一注入，课型 payload 不用重复带。
+`contentLastMod` 与 `userTimezone` 由提交层统一注入，课型 payload 不用重复带。`contentLastMod` 取课时的 `lastMod`，不是 `codeLastMod`。
+
+## 登录后接口实测
+
+| 端点 | 响应形态 |
+|---|---|
+| `GET /v1/users/me` | `{"handle": "..."}` |
+| `GET /v1/dashboard_content` | `currentCourse`、`currentCourseProgress`、`currentLessonUUID`、`currentPath`、`currentPathProgress` |
+| `GET /v1/course_progress_by_lesson/{lessonUUID}` | `{"courseUUID": "...", "chapters": [...]}` |
+| `GET /v1/lesson_completion_feed` | 列表；元素含 `eventID`、`uuid`、`user{name,handle,uuid,level}`、`courseName` |
+| `GET /v1/lessons/next_cli` | 下一个 CLI 课时；404 表示没有 |
 
 ## 对 CLI 的含义
 

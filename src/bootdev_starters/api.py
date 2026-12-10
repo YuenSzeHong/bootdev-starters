@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from .config import API_ROOT
 from .http import fetch_json
 
@@ -30,9 +32,12 @@ def resolve_course_id(value: str) -> str:
 
 def lesson_payload(lesson_id: str) -> dict:
     payload = fetch_json(f"{API_ROOT}/static/lessons/{api_id(lesson_id)}")
-    if not isinstance(payload, dict) or not isinstance(payload.get("lesson"), dict):
+    if not isinstance(payload, dict):
         raise RuntimeError("Unexpected lesson response from Boot.dev")
-    return payload["lesson"]
+    lesson = cast(dict[str, object], payload).get("lesson")
+    if not isinstance(lesson, dict):
+        raise RuntimeError("Unexpected lesson response from Boot.dev")
+    return lesson
 
 
 def course_payload(course_id: str) -> dict:

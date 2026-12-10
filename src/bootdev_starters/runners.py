@@ -11,12 +11,19 @@ import sys
 from pathlib import Path
 
 from .api import lesson_payload
+from .auth import Session
 from .content import (
     lesson_data,
     print_free_lesson_notice,
     print_local_progress_notice,
 )
 from .http import post_json
+from .submit import (
+    build_payload,
+    describe_event,
+    submission_body,
+    submit_lesson,
+)
 
 
 def run_shell_lesson(
@@ -99,10 +106,17 @@ def run_shell_lesson(
 
 def print_task_type_notice(lesson: dict, lesson_ref: str | None = None) -> None:
     task_type = lesson.get("type")
-    if task_type in {"type_cli", "type_github_checks"}:
+    if task_type == "type_cli":
         print(
-            "This lesson requires Boot.dev cloud checks and cannot be completed "
-            "or submitted by this CLI."
+            "This lesson runs checks through the official Boot.dev CLI. "
+            "Run it with: bootdev run <lesson> or submit with: "
+            "bootdev-starters submit <lesson>"
+        )
+        return
+    if task_type == "type_github_checks":
+        print(
+            "This lesson requires GitHub repository checks and cannot be "
+            "completed by this CLI."
         )
         return
 
@@ -113,7 +127,7 @@ def print_task_type_notice(lesson: dict, lesson_ref: str | None = None) -> None:
         "type_interview_chat": "interview",
     }
     command = command_by_type.get(task_type)
-    if command:
+    if command and isinstance(task_type, str):
         reference = lesson_ref or lesson.get("uuid") or lesson.get("slug")
         print(
             f"This is a {task_type.removeprefix('type_').replace('_', ' ')} lesson. "
@@ -161,6 +175,60 @@ def maybe_run_lesson(lesson: dict, lesson_ref: str, force: bool = False) -> None
     )
 
 
+def maybe_submit(
+    args: argparse.Namespace,
+    lesson: dict,
+    *,
+    answers: list[str] | None = None,
+    input_text: str | None = None,
+) -> bool:
+    """Submit when logged in, either on request or after a local run.
+
+    Returns True when a submission was actually sent, so callers can avoid
+    printing the "local work was not submitted" notice.
+    """
+    explicit = bool(getattr(args, "submit", False))
+    if getattr(args, "no_submit", False):
+        if explicit:
+            raise RuntimeError("Submitting is disabled by --no-submit.")
+        return False
+    if not explicit:
+        interactive = sys.stdin.isatty() and (
+            sys.stdout.isatty() or sys.stderr.isatty()
+        )
+        if not interactive:
+            return False
+    session = Session.open(
+        getattr(args, "config", None),
+        anonymous=getattr(args, "anonymous", False),
+    )
+    if session is None:
+        if explicit:
+            raise RuntimeError(
+                "Submitting requires a login; remove --anonymous or run "
+                "'bootdev-starters login'."
+            )
+        return False
+    try:
+        if not explicit:
+            print(
+                "Submit this lesson to Boot.dev? [y/N] ",
+                end="",
+                file=sys.stderr,
+                flush=True,
+            )
+            if input().strip().lower() not in {"y", "yes"}:
+                return False
+        payload = build_payload(lesson, answers=answers, input_text=input_text)
+        event = submit_lesson(session, lesson, submission_body(lesson, payload))
+        if event.get("resultSlug") in {"failure", "system-error"}:
+            raise RuntimeError(describe_event(event))
+        print(describe_event(event))
+        return True
+    finally:
+        session.close()
+
+
 def command_choice(args: argparse.Namespace) -> int:
     lesson = lesson_payload(args.lesson)
     if print_free_lesson_notice(lesson):
@@ -168,6 +236,7 @@ def command_choice(args: argparse.Namespace) -> int:
     data = lesson_data(lesson, "lessonDataMultipleChoice")
     questions = data.get("questions") or []
     score = 0
+    selected_answers: list[str] = []
     for number, question in enumerate(questions, 1):
         print(f"\n{number}. {question['question']}")
         for option_number, answer in enumerate(question.get("answers") or [], 1):
@@ -177,13 +246,18 @@ def command_choice(args: argparse.Namespace) -> int:
             answer = question["answers"][int(selected) - 1]
         except (ValueError, IndexError):
             answer = ""
+        selected_answers.append(answer)
         if answer == question.get("answer"):
             print("Correct")
             score += 1
         else:
             print(f"Incorrect. Expected: {question.get('answer')}")
     print(f"Score: {score}/{len(questions)}")
-    print_local_progress_notice()
+    submitted = False
+    if all(selected_answers) and len(selected_answers) == len(questions):
+        submitted = maybe_submit(args, lesson, answers=selected_answers)
+    if not submitted:
+        print_local_progress_notice()
     return 0
 
 
@@ -193,8 +267,9 @@ def command_text(args: argparse.Namespace) -> int:
         return 0
     data = lesson_data(lesson, "lessonDataTextInput")
     print(data.get("readme", ""))
-    input("\nResponse (local only): ")
-    print("This response was not submitted to Boot.dev.")
+    response = input("\nResponse: ")
+    if not maybe_submit(args, lesson, input_text=response):
+        print_local_progress_notice()
     return 0
 
 
