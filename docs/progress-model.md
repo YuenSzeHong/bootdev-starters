@@ -144,6 +144,8 @@ _e = e => submitCallback({shellResults: e})                 // shell
 | shell 错误输出 | `resultSlug: failure`，响应含 `structuredErrShell`（`failedCheckIndex`、`failedExpectationIndex`、`error`） |
 | SQL | `POST /v1/courses_sql_api` 匿名可用，返回 `{"Headings": [...], "Rows": [[...]]}`；真实提交已验证成功（已完成课重交返回 `success`）。多个 `.sql` 文件必须按文件名顺序执行（`001_up.sql` 建表在 `002_main.sql` 查询之前），payload 顺序是 main 在前。 |
 | code_tests (C) | 按上表形状（`input`=本地测试输出、全量文件原样对象）真实提交返回 `success`；`input=""` 或文件用 `{name, content}` 子集时返回 `failure` |
+| code (Python/Go 输出课) | 已完成课时重交均返回 `success`（`input`=程序 stdout） |
+| code_tests (Python/Go/TS) | 账号下无已完成的对应课时，未做真实提交；提交形状与 C 共用同一构造，本地运行已回归通过 |
 | GitHub checks | `{"input": "<repo URL>"}` 被接受；不存在的仓库返回 `failure` 和 GitHub API 的 `404` 诊断 |
 
 免费/付费只影响进度记录：课时内容都可以匿名读取；能否写入进度由账号权限和课时本身的免费状态决定，提交被拒绝时服务端返回 `failure` 或 `noop`，客户端不会在本地预先拦截。
