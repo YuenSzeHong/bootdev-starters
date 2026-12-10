@@ -12,10 +12,19 @@ In **anonymous mode** it only uses public endpoints, so you can browse courses, 
 
 Requires Python 3.11+. Python 3.11 is the lowest version covering the syntax and standard library used by this project; development uses 3.12. The code does not rely on 3.12+-only features, which keeps compatibility with older systems.
 
-**Option 1: uv (recommended)**
+**Option 1: PyPI (recommended)**
 
 ```bash
-git clone <repo-url> bootdev-starters
+uv tool install bootdev-starters
+# or
+pip install bootdev-starters
+bootdev-starters --help
+```
+
+**Option 2: uv (from the repository)**
+
+```bash
+git clone https://github.com/YuenSzeHong/bootdev-starters.git
 cd bootdev-starters
 uv tool install .
 bootdev-starters --help
@@ -28,7 +37,7 @@ uv sync
 uv run bootdev-starters --help
 ```
 
-**Option 2: pip / pipx**
+**Option 3: pip / pipx (from the repository)**
 
 ```bash
 pip install .
@@ -36,7 +45,7 @@ pip install .
 pipx install .
 ```
 
-**Option 3: run from the repository without installing**
+**Option 4: run from the repository without installing**
 
 ```bash
 ./bootdev-starters --help

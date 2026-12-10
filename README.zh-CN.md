@@ -12,10 +12,19 @@
 
 需要 Python 3.11+。3.11 是能覆盖本项目所用语法和标准库的最低版本，开发环境使用 3.12；代码没有使用 3.12+ 的专属特性，因此保留更宽的系统兼容性。
 
-**方式一：uv（推荐）**
+**方式一：PyPI（推荐）**
 
 ```bash
-git clone <repo-url> bootdev-starters
+uv tool install bootdev-starters
+# 或
+pip install bootdev-starters
+bootdev-starters --help
+```
+
+**方式二：uv（从仓库安装）**
+
+```bash
+git clone https://github.com/YuenSzeHong/bootdev-starters.git
 cd bootdev-starters
 uv tool install .
 bootdev-starters --help
@@ -28,7 +37,7 @@ uv sync
 uv run bootdev-starters --help
 ```
 
-**方式二：pip / pipx**
+**方式三：pip / pipx（从仓库安装）**
 
 ```bash
 pip install .
@@ -36,7 +45,7 @@ pip install .
 pipx install .
 ```
 
-**方式三：仓库内直接执行（无需安装）**
+**方式四：仓库内直接执行（无需安装）**
 
 ```bash
 ./bootdev-starters --help
