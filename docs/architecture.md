@@ -15,8 +15,34 @@ src/bootdev_starters/
 ├── state.py       .bootdev-current、current 检测、next/prev 导航
 ├── runners.py     choice/text/shell/interview 运行器与 LLM 调用
 ├── languages.py   语言规格、入口/测试文件、工具链发现
-├── localrun.py    doctor/run、测试 harness 注入、SQL/GitHub/shell 提交
+├── localrun/      doctor/run，按语言拆分（见下）
 └── __main__.py    python -m bootdev_starters
+```
+
+`localrun/` 包内部按语言拆分，每个 runner 提供统一接口
+`checks(directory, language, needs_tests)`、`run_output(...)`、`run_tests(...)`：
+
+```
+src/bootdev_starters/localrun/
+├── __init__.py          按语言分发 type_code/type_code_tests，命令入口
+├── common.py            CheckResult/RunOutcome、子进程、lesson_copy、harness 注入、提交收尾
+├── python_runner.py     pytest；submit 用例用 -m "not submit" 切换
+├── go_runner.py         go test；临时 go.mod；withSubmit 补丁
+├── typescript_runner.py TS/JS 共用；先 tsc --noEmit；unit_test.* 的 withSubmit 补丁
+├── c_runner.py          clang/cc/gcc；注入内置 munit.h（全量断言宏）；BOOTDEV_SUBMIT 切换
+├── rust_runner.py       cargo 或 rustc --test
+├── sql_runner.py        调用 Boot.dev SQL API 并渲染结果表
+├── shell_runner.py      捕获 --command、匹配 shell checks、构造 shellResults 提交
+├── github_runner.py     repository_url（flag/交互提示/管道 stdin）
+├── cli_lesson.py        type_cli 桥接到官方 bootdev 二进制
+└── doctor.py            doctor_checks()/doctor_lesson()
+```
+
+C runner 的编译参数 `-std=gnu11 -Dnullptr=NULL -include stddef.h`：覆盖课程里
+的 C23 `nullptr`（旧编译器在 `-std=c11` 下会直接报错），且不依赖 TU 自己包含
+标准头。注入的 `munit.h` 覆盖真实 C 课程用到的全部断言宏
+（int/uint/uchar/uint8-64/ulong/size/double/double_equal/ptr_equal/null 等，
+签名与课程一致，包括带消息参数的变体）。
 ```
 
 依赖方向（箭头表示 import）：
@@ -27,9 +53,10 @@ cli ──> api ──> http ──> config
  ├──> auth ──> http, config
  ├──> private ──> auth, http
  ├──> submit ──> auth, content
- ├──> runners ──> api, auth, content, http, submit
+ ├──> runners ──> api, auth, content, http, submit, localrun.shell_runner（懒导入）
  ├──> state ──> api, content, runners
- ├──> localrun ──> api, auth, content, http, languages, submit
+ ├──> localrun ──> api, auth, content, languages, submit
+ │       └──>（不依赖 runners；shell 运行时选择由 runners 懒导入本包）
  └──> content ──> http, config
 ```
 
@@ -39,6 +66,7 @@ cli ──> api ──> http ──> config
 - `content` 不依赖 `state` / `runners`，保持可单独测试。
 - `state` 单向依赖 `runners`（`save_course_lesson` 会触发 `maybe_run_lesson`），反向没有依赖，因此不存在循环导入。
 - `localrun` 只负责本地执行、harness 注入和本地检查；命令编排留在 `cli`。
+  语言之间不互相 import，只经 `common` 共享子进程/副本/提交逻辑。
 - `languages` 不依赖项目内其它模块，可单独测试。
 - `api` / `private` 只负责取数据，不打印、不写盘；`submit` 只负责构造和发送提交。
 - `http` 不知道认证细节；Bearer 头和刷新逻辑在 `auth.Session`。
@@ -122,12 +150,12 @@ lesson_payload(uuid)
 
 ## 本地运行
 
-`doctor` 和 `run` 都由 `localrun.py` 实现：
+`doctor` 和 `run` 都由 `localrun/` 包实现（按语言分发）：
 
 - `doctor_checks()` 根据课时类型检查 starter files、语言工具链、测试运行器、SQL API 或官方 CLI。
 - `type_code` 直接运行入口文件，并用 `output_matches()` 与 `codeExpectedOutput` 比较。
 - `type_code_tests` 在 `lesson_copy()` 的临时目录里运行；`inject_harness_files()` 会把 `isHidden` 的测试 harness（`unit_test.ts`、`munit.h` 等）写入副本。
-- Go 缺少 `go.mod` 时写入临时 module；TypeScript 先跑 `tsc --noEmit`；C 编译时注入内置 `munit.h`。
+- Go 缺少 `go.mod` 时写入临时 module；TypeScript 先跑 `tsc --noEmit`；C 编译时注入内置 `munit.h`（含 `nullptr` 兼容）。
 - run-only 与 submit 用例通过语言各自开关切换：pytest 的 `-m "not submit"`、Go/TS 的 `withSubmit`、C 的 `BOOTDEV_SUBMIT` 环境变量。
 - `--submit` 在本地通过后复用 `submit.py` 的提交路径；本地失败时不会提交。
 

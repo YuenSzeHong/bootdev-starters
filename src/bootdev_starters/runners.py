@@ -35,14 +35,13 @@ def run_shell_lesson(
 ) -> None:
     command = "\n".join(commands)
     if runtime == "auto":
-        if shutil.which("docker"):
-            runtime = "docker"
-        elif shutil.which("podman"):
-            runtime = "podman"
-        elif sys.platform.startswith("linux"):
-            runtime = "native"
-        elif os.name == "nt" and shutil.which("wsl.exe"):
-            runtime = "wsl"
+        # Share the submission path's resolution order (native Linux first)
+        # so interactive and --submit runs pick the same environment.
+        from .localrun.shell_runner import detect_shell_runtime
+
+        detected = detect_shell_runtime("auto")
+        if detected is not None:
+            runtime = detected
         elif os.name == "nt":
             if install_wsl or input(
                 "No Linux runtime was found. Install WSL2 now with "
