@@ -1,51 +1,55 @@
-# 架构
+# Architecture
 
-## 模块
+**English** | [简体中文](architecture.zh-CN.md)
+
+## Modules
 
 ```
 src/bootdev_starters/
-├── cli.py         argparse、命令入口、main()
-├── config.py      API_ROOT、DEFAULT_COURSE、USER_AGENT
-├── http.py        httpx 封装、带状态码的异常、JSON 解析
-├── api.py         公共 API：课程概览、课程、课时、course_lessons()
-├── auth.py        配置发现、OTP 登录、登出、token 刷新、Session
-├── private.py     登录后 API：用户、进度、next_cli、completion feed
-├── submit.py      按课型构造 payload、提交、结果描述
-├── content.py     starter files、README 渲染、视频下载、写盘
-├── state.py       .bootdev-current、current 检测、next/prev 导航
-├── runners.py     choice/text/shell/interview 运行器与 LLM 调用
-├── languages.py   语言规格、入口/测试文件、工具链发现
-├── localrun/      doctor/run，按语言拆分（见下）
+├── cli.py         argparse, command entry points, main()
+├── config.py      API_ROOT, DEFAULT_COURSE, USER_AGENT
+├── http.py        httpx wrapper, exceptions with status codes, JSON parsing
+├── api.py         public API: course overview, courses, lessons, course_lessons()
+├── auth.py        config discovery, OTP login, logout, token refresh, Session
+├── private.py     authenticated API: user, progress, next_cli, completion feed
+├── submit.py      build payloads per lesson type, submit, describe results
+├── content.py     starter files, README rendering, video downloads, writing files
+├── state.py       .bootdev-current, current-lesson detection, next/prev navigation
+├── runners.py     runners for choice/text/shell/interview, LLM calls
+├── languages.py   language specs, entry/test files, toolchain discovery
+├── localrun/      doctor/run, split by language (see below)
 └── __main__.py    python -m bootdev_starters
 ```
 
-`localrun/` 包内部按语言拆分，每个 runner 提供统一接口
-`checks(directory, language, needs_tests)`、`run_output(...)`、`run_tests(...)`：
+Inside the `localrun/` package, each language has its own runner module with a
+uniform interface — `checks(directory, language, needs_tests)`,
+`run_output(...)`, and `run_tests(...)`:
 
 ```
 src/bootdev_starters/localrun/
-├── __init__.py          按语言分发 type_code/type_code_tests，命令入口
-├── common.py            CheckResult/RunOutcome、子进程、lesson_copy、harness 注入、提交收尾
-├── python_runner.py     pytest；submit 用例用 -m "not submit" 切换
-├── go_runner.py         go test；临时 go.mod；withSubmit 补丁
-├── typescript_runner.py TS/JS 共用；先 tsc --noEmit；unit_test.* 的 withSubmit 补丁
-├── c_runner.py          clang/cc/gcc；注入内置 munit.h（全量断言宏）；BOOTDEV_SUBMIT 切换
-├── rust_runner.py       cargo 或 rustc --test
-├── sql_runner.py        调用 Boot.dev SQL API 并渲染结果表
-├── shell_runner.py      捕获 --command、匹配 shell checks、构造 shellResults 提交
-├── github_runner.py     repository_url（flag/交互提示/管道 stdin）
-├── cli_lesson.py        type_cli 桥接到官方 bootdev 二进制
+├── __init__.py          dispatch type_code/type_code_tests by language, command entry points
+├── common.py            CheckResult/RunOutcome, subprocesses, lesson_copy, harness injection, submission tail
+├── python_runner.py     pytest; submit cases toggled with -m "not submit"
+├── go_runner.py         go test; temporary go.mod; withSubmit patch
+├── typescript_runner.py shared TS/JS runner; tsc --noEmit first; withSubmit patch for unit_test.*
+├── c_runner.py          clang/cc/gcc; injected built-in munit.h (full assert macros); BOOTDEV_SUBMIT toggle
+├── rust_runner.py       cargo or rustc --test
+├── sql_runner.py        calls the Boot.dev SQL API and renders result tables
+├── shell_runner.py      captures --command runs, matches shell checks, builds shellResults submissions
+├── github_runner.py     repository_url (flag / interactive prompt / piped stdin)
+├── cli_lesson.py        bridges type_cli lessons to the official bootdev binary
 └── doctor.py            doctor_checks()/doctor_lesson()
 ```
 
-C runner 的编译参数 `-std=gnu11 -Dnullptr=NULL -include stddef.h`：覆盖课程里
-的 C23 `nullptr`（旧编译器在 `-std=c11` 下会直接报错），且不依赖 TU 自己包含
-标准头。注入的 `munit.h` 覆盖真实 C 课程用到的全部断言宏
-（int/uint/uchar/uint8-64/ulong/size/double/double_equal/ptr_equal/null 等，
-签名与课程一致，包括带消息参数的变体）。
-```
+The C runner compiles with `-std=gnu11 -Dnullptr=NULL -include stddef.h`,
+covering the C23 `nullptr` used in courses (older compilers reject it under
+`-std=c11`) without requiring each translation unit to include standard
+headers itself. The injected `munit.h` covers every assertion macro used by
+real C courses (int/uint/uchar/uint8–64/ulong/size/double/double_equal/
+ptr_equal/null, etc.), with signatures matching the courses, including the
+message-argument variants.
 
-依赖方向（箭头表示 import）：
+Dependency direction (arrows mean "imports"):
 
 ```
 cli ──> api ──> http ──> config
@@ -53,40 +57,42 @@ cli ──> api ──> http ──> config
  ├──> auth ──> http, config
  ├──> private ──> auth, http
  ├──> submit ──> auth, content
- ├──> runners ──> api, auth, content, http, submit, localrun.shell_runner（懒导入）
+ ├──> runners ──> api, auth, content, http, submit, localrun.shell_runner (lazy import)
  ├──> state ──> api, content, runners
  ├──> localrun ──> api, auth, content, languages, submit
- │       └──>（不依赖 runners；shell 运行时选择由 runners 懒导入本包）
+ │       └──> (does not depend on runners; shell runtime selection is lazy-imported from here by runners)
  └──> content ──> http, config
 ```
 
-约束：
+Constraints:
 
-- `auth` 不依赖任何命令模块；`cli` 只做参数解析和命令编排。
-- `content` 不依赖 `state` / `runners`，保持可单独测试。
-- `state` 单向依赖 `runners`（`save_course_lesson` 会触发 `maybe_run_lesson`），反向没有依赖，因此不存在循环导入。
-- `localrun` 只负责本地执行、harness 注入和本地检查；命令编排留在 `cli`。
-  语言之间不互相 import，只经 `common` 共享子进程/副本/提交逻辑。
-- `languages` 不依赖项目内其它模块，可单独测试。
-- `api` / `private` 只负责取数据，不打印、不写盘；`submit` 只负责构造和发送提交。
-- `http` 不知道认证细节；Bearer 头和刷新逻辑在 `auth.Session`。
+- `auth` depends on no command modules; `cli` only does argument parsing and command orchestration.
+- `content` does not depend on `state` / `runners`, so it stays independently testable.
+- `state` depends one-way on `runners` (`save_course_lesson` triggers `maybe_run_lesson`), with no reverse dependency, so there are no circular imports.
+- `localrun` only handles local execution, harness injection, and local checks; command orchestration stays in `cli`.
+  Languages never import each other; they share subprocess/copy/submission logic through `common` only.
+- `languages` depends on no other project module and is independently testable.
+- `api` / `private` only fetch data — no printing, no writing; `submit` only constructs and sends submissions.
+- `http` knows nothing about authentication; Bearer headers and refresh logic live in `auth.Session`.
 
-## 双模式
+## Dual mode
 
-每个需要登录的命令都经过 `Session.open()`：
+Every command that needs login goes through `Session.open()`:
 
 ```
 Session.open(config, anonymous=args.anonymous, require=...)
-  ├─ --anonymous ──────────────> None（或 AuthExpired）
-  ├─ 没有 access/refresh token ─> None（或 AuthExpired）
-  └─ 有 token ─────────────────> Session
+  ├─ --anonymous ──────────────> None (or AuthExpired)
+  ├─ no access/refresh token ──> None (or AuthExpired)
+  └─ has token ────────────────> Session
 ```
 
-匿名命令只走 `api.py` 的公开端点；`progress`、`submit` 使用 `require=True`，未登录时直接报错并提示 `login`。`status` 不要求登录，只报告当前状态。
+Anonymous commands only use the public endpoints in `api.py`; `progress` and
+`submit` use `require=True` and error immediately (pointing at `login`) when
+not logged in. `status` does not require login; it only reports current state.
 
-## 认证与配置
+## Authentication and config
 
-配置文件格式与官方 CLI 相同，查找顺序也一致：
+The config file format matches the official CLI, as does the lookup order:
 
 1. `--config PATH`
 2. `BOOTDEV_CONFIG`
@@ -94,112 +100,124 @@ Session.open(config, anonymous=args.anonymous, require=...)
 4. `~/.config/bootdev/config.yaml`
 5. `~/.bootdev.yaml`
 
-都不存在时创建 `$XDG_CONFIG_HOME/bootdev/config.yaml`（设置了 XDG 时）或 `~/.bootdev.yaml`。读取时保留未知键（例如 `color`）；`BD_*` 环境变量（`BD_ACCESS_TOKEN`、`BD_API_URL` 等）优先于文件值。
+When none exist, `$XDG_CONFIG_HOME/bootdev/config.yaml` (when XDG is set) or
+`~/.bootdev.yaml` is created. Unknown keys (such as `color`) are preserved on
+read; `BD_*` environment variables (`BD_ACCESS_TOKEN`, `BD_API_URL`, etc.)
+take precedence over file values.
 
-写入使用同目录临时文件 + `os.replace`，权限 `0600`。刷新 token 会轮换 refresh token，因此刷新过程持有 `<config>.lock` 文件锁，并在锁内重新读取配置：
+Writes use a same-directory temp file + `os.replace` with `0600` permissions.
+Token refresh rotates the refresh token, so refreshing holds a
+`<config>.lock` file lock and re-reads the config inside the lock:
 
-- 磁盘上的 `refresh_token` 已被其它进程轮换 → 直接采用，不重复刷新。
-- 仍然是自己持有的 token → 调用 `POST /v1/auth/refresh`，写回新 token 和 `last_refresh`。
-- 请求返回 401 → 强制刷新一次并重试一次；仍失败则抛 `AuthExpired`。
+- The on-disk `refresh_token` was already rotated by another process → adopt it, do not refresh again.
+- Still our own token → call `POST /v1/auth/refresh` and write back the new token and `last_refresh`.
+- Request returns 401 → force-refresh once and retry once; still failing raises `AuthExpired`.
 
-只有 `last_refresh` 早于 55 分钟时才主动刷新，与官方 CLI 一致。会员权限不在 token 里，由服务端按 `UserUUID` 判定；客户端把 402 和带有 `Not a member` 的 403 映射为 `MembershipRequired`。
+Proactive refresh only happens when `last_refresh` is older than 55 minutes,
+matching the official CLI. Membership is not in the token; the server decides
+by `UserUUID`. The client maps 402 and 403 responses containing
+`Not a member` to `MembershipRequired`.
 
-## 请求流
+## Request flow
 
-公共数据：
+Public data:
 
 ```
-命令
+command
   → api.<endpoint>()
   → http.fetch_json()
-  → httpx（30s 超时，跟随重定向）
+  → httpx (30s timeout, follows redirects)
   → JSON
-  → content / state（渲染、写文件、更新 .bootdev-current）
+  → content / state (rendering, writing files, updating .bootdev-current)
 ```
 
-登录后数据：
+Authenticated data:
 
 ```
-命令
+command
   → private.<endpoint>(session)
   → Session.request()
-  → ensure_fresh()（必要时加锁刷新）
-  → httpx（Bearer access_token）
-  → 401 时刷新并重试一次
+  → ensure_fresh() (locked refresh when needed)
+  → httpx (Bearer access_token)
+  → on 401, refresh and retry once
   → JSON
 ```
 
-提交：
+Submission:
 
 ```
 lesson_payload(uuid)
   → submit.build_payload(lesson, answers/input/directory)
-  → submission_body()：payload + contentLastMod + userTimezone
+  → submission_body(): payload + contentLastMod + userTimezone
   → POST /v1/lessons/{uuid}/
   → resultSlug: success / failure / noop / system-error
 ```
 
-`contentLastMod` 来自课时 payload 的 `lastMod`；代码题另带 `codeLastModAt`（来自 `codeLastMod`）。`userTimezone` 优先取 `TZ`，否则读 `/etc/timezone` 或 `/etc/localtime`，最后回退 `UTC`。
+`contentLastMod` comes from the lesson payload's `lastMod`; code lessons also
+carry `codeLastModAt` (from `codeLastMod`). `userTimezone` prefers `TZ`, then
+reads `/etc/timezone` or `/etc/localtime`, and finally falls back to `UTC`.
 
-## 为什么用 httpx
+## Why httpx
 
-- `urllib` 的 `HTTPError`/`URLError` 分支和 header 组装太啰嗦。
-- `httpx` 自带 `base_url`、超时、重定向、`raise_for_status()`。
-- 测试可用 `httpx.MockTransport`，不启服务器也能覆盖刷新、401 重试和提交分支。
-- CLI 只用同步 `Client`，不引入 async 复杂度。
+- `urllib` makes `HTTPError`/`URLError` branching and header assembly tedious.
+- `httpx` provides `base_url`, timeouts, redirects, and `raise_for_status()`.
+- Tests can use `httpx.MockTransport`, covering refresh, 401 retry, and submission branches without a server.
+- The CLI uses only the synchronous `Client`, avoiding async complexity.
 
-## 本地运行
+## Local running
 
-`doctor` 和 `run` 都由 `localrun/` 包实现（按语言分发）：
+`doctor` and `run` are implemented by the `localrun/` package (dispatched by language):
 
-- `doctor_checks()` 根据课时类型检查 starter files、语言工具链、测试运行器、SQL API 或官方 CLI。
-- `type_code` 直接运行入口文件，并用 `output_matches()` 与 `codeExpectedOutput` 比较。
-- `type_code_tests` 在 `lesson_copy()` 的临时目录里运行；`inject_harness_files()` 会把 `isHidden` 的测试 harness（`unit_test.ts`、`munit.h` 等）写入副本。
-- Go 缺少 `go.mod` 时写入临时 module；TypeScript 先跑 `tsc --noEmit`；C 编译时注入内置 `munit.h`（含 `nullptr` 兼容）。
-- run-only 与 submit 用例通过语言各自开关切换：pytest 的 `-m "not submit"`、Go/TS 的 `withSubmit`、C 的 `BOOTDEV_SUBMIT` 环境变量。
-- `--submit` 在本地通过后复用 `submit.py` 的提交路径；本地失败时不会提交。
+- `doctor_checks()` checks starter files, language toolchains, test runners, the SQL API, or the official CLI, depending on lesson type.
+- `type_code` runs the entry file directly and compares output with `codeExpectedOutput` via `output_matches()`.
+- `type_code_tests` runs in the temporary directory from `lesson_copy()`; `inject_harness_files()` writes hidden test harnesses (`unit_test.ts`, `munit.h`, etc.) into the copy.
+- Go lessons get a temporary `go.mod` when missing; TypeScript runs `tsc --noEmit` first; C compilation injects the built-in `munit.h` (including `nullptr` compatibility).
+- Run-only vs submit cases switch per language: pytest's `-m "not submit"`, Go/TS `withSubmit`, C's `BOOTDEV_SUBMIT` environment variable.
+- `--submit` reuses `submit.py`'s submission path after local tests pass; local failures never submit.
 
-## 自调用
+## Self-invocation
 
-`maybe_run_lesson()` 在用户同意后以子进程运行对应课时命令：
+After the user agrees, `maybe_run_lesson()` runs the matching lesson command as a subprocess:
 
 ```python
 [sys.executable, "-m", "bootdev_starters.cli", command, lesson_ref]
 ```
 
-同时把 `src/` 注入子进程的 `PYTHONPATH`，因此：
+It also injects `src/` into the child's `PYTHONPATH`, so both of these work:
 
-- `uv run` / 已安装：正常工作；
-- 仓库内直接跑 `./bootdev-starters`（未安装）：也能正常工作。
+- `uv run` / installed: normal operation;
+- running `./bootdev-starters` directly from the repo (not installed): also works.
 
-不要改回 `[sys.executable, __file__, ...]`：拆分后 `__file__` 是 `runners.py`，直接执行会因相对导入失败。
+Do not change this back to `[sys.executable, __file__, ...]`: after the
+split, `__file__` is `runners.py`, and executing it directly fails on relative imports.
 
-## 本地状态
+## Local state
 
-`.bootdev-current` 是项目内的唯一学习状态，两种历史格式都兼容：
+`.bootdev-current` is the only learning state inside a project, and both historical formats are supported:
 
 ```
 <course-slug>\t<chapter-slug>/<lesson-slug>
 ```
 
-或 JSON：
+or JSON:
 
 ```json
 {"course": "learn-memory-management-c", "lessonUUID": "..."}
 ```
 
-`state.current_lesson()` 优先读 marker；没有 marker 时用 starter/solution 文件内容与本地文件做相似度匹配（阈值 0.5）。
+`state.current_lesson()` reads the marker first; without one, it makes a
+similarity match (threshold 0.5) between local files and starter/solution contents.
 
-登录凭据不属于项目状态，始终放在用户配置目录。
+Login credentials are not project state; they always live in the user config directory.
 
-## 路线图
+## Roadmap
 
-已完成：登录/登出/状态、进度读取、choice/text/code/shell/SQL/GitHub 提交、type_cli 桥接、doctor/run 本地运行。
+Done: login/logout/status, progress reading, choice/text/code/shell/SQL/GitHub submission, type_cli bridging, doctor/run local execution.
 
-后续：
+Next:
 
-1. 用更多真实课时回归 GitHub checks 的成功路径和 SQL 提交。
-2. 把 pytest 加入开发依赖，避免依赖全局安装。
-3. 为 `Session` 刷新竞争、payload 构造、进度汇总补自动化测试。
+1. Verify Python/Go/TypeScript test-lesson submissions against the real API (needs a completed lesson per language; SQL and GitHub checks submissions are already verified).
+2. Add pytest to the dev dependencies instead of relying on a global install.
+3. Add automated tests for `Session` refresh races, payload construction, and progress summarization.
 
-进度模型和提交细节见 [progress-model.md](progress-model.md)。
+Progress model and submission details: see [progress-model.md](progress-model.md).

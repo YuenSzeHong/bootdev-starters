@@ -502,5 +502,5 @@ uv run python -m unittest discover -s tests
 
 ## 开发者文档
 
-- [docs/architecture.md](docs/architecture.md)：模块划分、依赖方向、认证/刷新流程、httpx 选型
-- [docs/progress-model.md](docs/progress-model.md)：官方前端进度模型、提交流程、端点与 payload
+- [docs/architecture.zh-CN.md](docs/architecture.zh-CN.md)：模块划分、依赖方向、认证/刷新流程、httpx 选型
+- [docs/progress-model.zh-CN.md](docs/progress-model.zh-CN.md)：官方前端进度模型、提交流程、端点与 payload
