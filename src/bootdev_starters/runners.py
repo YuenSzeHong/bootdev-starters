@@ -150,6 +150,9 @@ def maybe_run_lesson(lesson: dict, lesson_ref: str, force: bool = False) -> None
         "type_shell": "shell",
         "type_interview_chat": "interview",
         "type_github_checks": "run",
+        "type_code": "run",
+        "type_code_tests": "run",
+        "type_code_sql": "run",
     }
     command = command_by_type.get(lesson.get("type"))
     if not command:
