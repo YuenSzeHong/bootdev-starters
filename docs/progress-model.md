@@ -89,7 +89,7 @@ POST /v1/lessons/{lessonUUID}/
 
 ```js
 he = e => submitCallback({inputs: e})                       // 选择题
-de = e => submitCallback({input: e})                        // 文本 / 面试
+de = e => submitCallback({input: e})                        // 文本 / 面试 / GitHub checks
 ue = (e, t) => submitCallback({input: e, files: t, codeLastModAt})
 ge = (e, t, n) => submitCallback({files: n, headings: e, rows: t, codeLastModAt})
 _e = e => submitCallback({shellResults: e})                 // shell
@@ -105,6 +105,7 @@ _e = e => submitCallback({shellResults: e})                 // shell
 | `type_shell` | `{"shellResults": [...]}` |
 | `type_code` / `type_code_tests` | `{"input"?, "files": [{name, content}], "codeLastModAt"?}` |
 | `type_code_sql` | `{"files", "headings", "rows", "codeLastModAt"}` |
+| `type_github_checks` | `{"input": "<repo URL>"}` |
 | `type_cli` | 由官方 CLI 构造 `cliResults` |
 
 `contentLastMod` 与 `userTimezone` 由提交层统一注入，课型 payload 不用重复带。`contentLastMod` 取课时的 `lastMod`，不是 `codeLastMod`。
@@ -125,3 +126,16 @@ _e = e => submitCallback({shellResults: e})                 // shell
 - 登录后提交成功，只需一次 `course_progress_by_lesson/{lessonUUID}` 即可同步权威进度。
 - 不要依赖 `dashboard_content` 做全量进度；它只覆盖当前课程。
 - 自动保存只写 localStorage，没有服务端草稿端点，CLI 不需要同步草稿。
+
+## 本客户端的提交实测
+
+以下结果来自真实账号和服务端，不是 mock：
+
+| 场景 | 结果 |
+|---|---|
+| shell 正确命令 | `resultSlug: success`；`shellResults` 每条为 `{command, commandExists, exitCode, stdout, stderr}` |
+| shell 错误输出 | `resultSlug: failure`，响应含 `structuredErrShell`（`failedCheckIndex`、`failedExpectationIndex`、`error`） |
+| SQL | `POST /v1/courses_sql_api` 匿名可用，返回 `{"Headings": [...], "Rows": [[...]]}` |
+| GitHub checks | `{"input": "<repo URL>"}` 被接受；不存在的仓库返回 `failure` 和 GitHub API 的 `404` 诊断 |
+
+免费/付费只影响进度记录：课时内容都可以匿名读取；能否写入进度由账号权限和课时本身的免费状态决定，提交被拒绝时服务端返回 `failure` 或 `noop`，客户端不会在本地预先拦截。

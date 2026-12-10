@@ -103,18 +103,83 @@ class CodeTests(unittest.TestCase):
                 build_payload(lesson, directory=Path(temporary))
 
 
-class UnsupportedTests(unittest.TestCase):
-    def test_shell_is_unsupported(self) -> None:
-        with self.assertRaises(UnsupportedLesson):
+class ShellTests(unittest.TestCase):
+    def results(self) -> list[dict]:
+        return [
+            {
+                "command": "echo hi",
+                "commandExists": True,
+                "exitCode": 0,
+                "stdout": "hi\n",
+                "stderr": "",
+            }
+        ]
+
+    def test_shell_payload(self) -> None:
+        self.assertEqual(
+            build_payload({"type": "type_shell"}, shell_results=self.results()),
+            {"shellResults": self.results()},
+        )
+
+    def test_shell_needs_results(self) -> None:
+        with self.assertRaises(PayloadError):
             build_payload({"type": "type_shell"})
 
-    def test_sql_is_unsupported(self) -> None:
-        with self.assertRaises(UnsupportedLesson):
-            build_payload({"type": "type_code_sql"})
 
-    def test_github_checks_is_unsupported(self) -> None:
-        with self.assertRaises(UnsupportedLesson):
+class SQLTests(unittest.TestCase):
+    def lesson(self) -> dict:
+        return {
+            "uuid": "lesson",
+            "type": "type_code_sql",
+            "codeLastMod": "2026-02-02T00:00:00Z",
+            "lessonDataCodeSQL": {
+                "starterFiles": [{"name": "001_main.sql", "content": "SELECT 1;"}]
+            },
+        }
+
+    def result(self) -> dict:
+        return {"Headings": ["x"], "Rows": [["1"]]}
+
+    def test_sql_payload_uses_query_result(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = build_payload(
+                self.lesson(),
+                directory=Path(temporary),
+                sql_result=self.result(),
+            )
+        self.assertEqual(payload["headings"], ["x"])
+        self.assertEqual(payload["rows"], [["1"]])
+        self.assertEqual(
+            payload["files"],
+            [{"name": "001_main.sql", "content": "SELECT 1;"}],
+        )
+        self.assertEqual(payload["codeLastModAt"], "2026-02-02T00:00:00Z")
+
+    def test_sql_needs_a_query_result(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaises(PayloadError):
+                build_payload(self.lesson(), directory=Path(temporary))
+
+
+class GitHubTests(unittest.TestCase):
+    def test_github_payload_is_the_repository_url(self) -> None:
+        self.assertEqual(
+            build_payload(
+                {"type": "type_github_checks"},
+                input_text=" https://github.com/boots/code ",
+            ),
+            {"input": "https://github.com/boots/code"},
+        )
+
+    def test_github_needs_a_repository_url(self) -> None:
+        with self.assertRaises(PayloadError):
             build_payload({"type": "type_github_checks"})
+
+
+class CliTests(unittest.TestCase):
+    def test_cli_lesson_still_needs_the_official_cli(self) -> None:
+        with self.assertRaises(UnsupportedLesson):
+            build_payload({"type": "type_cli"})
 
 
 class SubmissionBodyTests(unittest.TestCase):

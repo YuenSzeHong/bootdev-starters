@@ -15,10 +15,17 @@ from .auth import AuthConfig, Session, login_with_code, logout
 from .config import DEFAULT_COURSE
 from .content import (
     lesson_data,
-    print_all_free_course_notice,
+    print_free_course_notice,
     print_free_lesson_notice,
     print_local_progress_notice,
     write_lesson,
+)
+from .localrun import (
+    command_doctor,
+    command_run,
+    repository_url,
+    sql_api,
+    sql_code,
 )
 from .private import (
     course_progress_by_lesson,
@@ -36,8 +43,8 @@ from .runners import (
     print_task_type_notice,
 )
 from .state import (
+    adjacent_lesson,
     current_lesson,
-    downloadable_lesson,
     requested_course,
     save_course_lesson,
 )
@@ -53,8 +60,7 @@ from .submit import (
 
 def command_lesson(args: argparse.Namespace) -> int:
     lesson = lesson_payload(args.lesson)
-    if print_free_lesson_notice(lesson):
-        return 0
+    print_free_lesson_notice(lesson)
     print_task_type_notice(lesson, args.lesson)
     output = Path(args.output) if args.output else Path("starter-files") / lesson["slug"]
     count = write_lesson(lesson, output, args.force, args.include_readme)
@@ -70,9 +76,6 @@ def command_course(args: argparse.Namespace) -> int:
     count = 0
     for lesson, chapter_slug in course_lessons(course):
         detail = lesson_payload(lesson["uuid"])
-        if print_free_lesson_notice(detail):
-            continue
-        print_task_type_notice(detail, lesson["uuid"])
         lesson_output = output / chapter_slug / lesson["slug"]
         count += write_lesson(
             detail, lesson_output, args.force, args.include_readme
@@ -87,19 +90,14 @@ def command_init(args: argparse.Namespace) -> int:
     course = course_payload(args.course)
     output = Path(args.output or args.directory or ".")
     lessons = course_lessons(course)
-    if print_all_free_course_notice(course, lessons):
-        return 0
+    print_free_course_notice(course, lessons)
     for lesson, chapter_slug in lessons:
-        detail = lesson_payload(lesson["uuid"])
-        if detail.get("isFree") is True:
-            continue
-        print_task_type_notice(detail, lesson["uuid"])
         save_course_lesson(
             course, lesson, chapter_slug, output, args.force,
             True, "Initialized", args.run,
         )
         return 0
-    raise RuntimeError(f"Course has no paid lessons: {args.course}")
+    raise RuntimeError(f"Course has no lessons: {args.course}")
 
 
 def command_next(args: argparse.Namespace) -> int:
@@ -112,19 +110,19 @@ def command_next(args: argparse.Namespace) -> int:
         if "Could not find the current lesson" not in str(error):
             raise
         start = 0
-    target = downloadable_lesson(lessons, start, 1)
+    target = adjacent_lesson(lessons, start)
     if target is None:
         if start == len(lessons):
             course_name = course.get("title") or course["slug"]
             print(f'Congratulations! You completed the "{course_name}" course.')
             return 0
-        raise RuntimeError("There is no next paid lesson")
+        raise RuntimeError("There is no next lesson")
     save_course_lesson(
         course, target[0], target[1], Path(args.directory), True,
         True, "Advanced", args.run,
     )
     target_index = next(index for index, item in enumerate(lessons) if item == target)
-    if downloadable_lesson(lessons, target_index + 1, 1) is None:
+    if adjacent_lesson(lessons, target_index + 1) is None:
         course_name = course.get("title") or course["slug"]
         print(f'Congratulations! You completed the "{course_name}" course.')
     return 0
@@ -134,14 +132,9 @@ def command_prev(args: argparse.Namespace) -> int:
     course = requested_course(args.course, args.directory)
     lessons = course_lessons(course)
     index, _, _, _ = current_lesson(course, args.directory)
-    target = downloadable_lesson(lessons, index - 1, -1)
+    target = adjacent_lesson(lessons, index - 1)
     if target is None:
-        if index > 0:
-            previous_lesson = lessons[index - 1][0]
-            previous_detail = lesson_payload(previous_lesson["uuid"])
-            if print_free_lesson_notice(previous_detail):
-                return 0
-        raise RuntimeError("There is no previous paid lesson")
+        raise RuntimeError("There is no previous lesson")
     save_course_lesson(
         course, target[0], target[1], Path(args.directory), True,
         True, "Moved back in", args.run,
@@ -395,13 +388,24 @@ def command_submit(args: argparse.Namespace) -> int:
         _, item, _, _ = current_lesson(course, args.directory)
         lesson = lesson_payload(item["uuid"])
 
-    if print_free_lesson_notice(lesson):
-        return 0
+    print_free_lesson_notice(lesson)
     if lesson.get("type") == "type_cli":
         return submit_cli_lesson(args, lesson)
 
     lesson_type = lesson.get("type")
-    if lesson_type == "type_choice":
+    if lesson_type == "type_shell":
+        from .localrun import submit_shell_lesson
+
+        return submit_shell_lesson(args, lesson)
+    if lesson_type == "type_github_checks":
+        payload = build_payload(lesson, input_text=repository_url(args, lesson))
+    elif lesson_type == "type_code_sql":
+        payload = build_payload(
+            lesson,
+            directory=Path(args.directory),
+            sql_result=sql_api(sql_code(lesson, Path(args.directory))),
+        )
+    elif lesson_type == "type_choice":
         payload = build_payload(
             lesson, answers=read_choice_answers(args, lesson)
         )
@@ -515,6 +519,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     submit.add_argument("--input", help="text answer or code lesson input")
     submit.add_argument("--input-file", help="read the answer from a file")
+    submit.add_argument("--repo", help="git repository URL for GitHub checks lessons")
+    submit.add_argument(
+        "--command",
+        action="append",
+        default=[],
+        help="shell command for shell lessons (repeat once per command)",
+    )
+    submit.add_argument(
+        "--image",
+        default="ubuntu:24.04",
+        help="container image for shell lessons (default: ubuntu:24.04)",
+    )
+    submit.add_argument(
+        "--runtime",
+        choices=("auto", "native", "docker", "podman", "wsl"),
+        default="auto",
+        help="Linux runtime for shell lessons (default: auto)",
+    )
     submit.add_argument(
         "--directory",
         default=".",
@@ -526,6 +548,63 @@ def build_parser() -> argparse.ArgumentParser:
         help="print the request JSON without sending it",
     )
     submit.set_defaults(function=command_submit)
+
+    run = subparsers.add_parser(
+        "run", help="run a code lesson locally and check its output or tests"
+    )
+    run.add_argument("lesson", help="lesson UUID or Boot.dev lesson URL")
+    run.add_argument(
+        "--directory",
+        default=".",
+        help="directory containing the local lesson files (default: .)",
+    )
+    run.add_argument(
+        "--all",
+        action="store_true",
+        help="include submit-only test cases (the web Submit button runs these)",
+    )
+    run.add_argument(
+        "--submit",
+        action="store_true",
+        help="submit the lesson after it passes locally",
+    )
+    run.add_argument("--repo", help="git repository URL for GitHub checks lessons")
+    run.add_argument("--input", help="text input for GitHub checks lessons")
+    run.add_argument(
+        "--command",
+        action="append",
+        default=[],
+        help="shell command for shell lessons (repeat once per command)",
+    )
+    run.add_argument(
+        "--image",
+        default="ubuntu:24.04",
+        help="container image for shell lessons (default: ubuntu:24.04)",
+    )
+    run.add_argument(
+        "--runtime",
+        choices=("auto", "native", "docker", "podman", "wsl"),
+        default="auto",
+        help="Linux runtime for shell lessons (default: auto)",
+    )
+    run.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the submission JSON without sending it",
+    )
+    run.set_defaults(function=command_run)
+
+    doctor = subparsers.add_parser(
+        "doctor", help="check the tools and files a lesson needs locally"
+    )
+    doctor.add_argument("lesson", help="lesson UUID or Boot.dev lesson URL")
+    doctor.add_argument(
+        "--directory",
+        default=".",
+        help="directory containing the local lesson files (default: .)",
+    )
+    doctor.add_argument("--json", action="store_true", help="print JSON")
+    doctor.set_defaults(function=command_doctor)
 
     lesson = subparsers.add_parser("lesson", help="download one lesson's starter files")
     lesson.add_argument("lesson", help="lesson UUID or Boot.dev lesson URL")
@@ -555,7 +634,7 @@ def build_parser() -> argparse.ArgumentParser:
     course.set_defaults(function=command_course)
 
     init = subparsers.add_parser(
-        "init", help="download the first paid lesson in a course"
+        "init", help="download the first lesson in a course"
     )
     init.add_argument(
         "course", nargs="?", default=DEFAULT_COURSE,
@@ -579,8 +658,8 @@ def build_parser() -> argparse.ArgumentParser:
     init.set_defaults(function=command_init)
 
     for name, help_text in (
-        ("next", "download the next paid lesson to the current directory"),
-        ("prev", "download the previous paid lesson to the current directory"),
+        ("next", "download the next lesson to the current directory"),
+        ("prev", "download the previous lesson to the current directory"),
         ("refetch", "redownload the current lesson to the current directory"),
     ):
         navigation = subparsers.add_parser(name, help=help_text)
@@ -646,7 +725,17 @@ def build_parser() -> argparse.ArgumentParser:
     shell = subparsers.add_parser("shell", help="run a shell lesson locally")
     shell.add_argument("lesson", help="lesson UUID or Boot.dev lesson URL")
     shell.add_argument("--directory", default=".", help="local working directory")
-    shell.add_argument("--command", help="run one command instead of opening an interactive shell")
+    shell.add_argument(
+        "--command",
+        action="append",
+        default=[],
+        help="run shell command(s) instead of opening an interactive shell (repeatable)",
+    )
+    shell.add_argument(
+        "--submit",
+        action="store_true",
+        help="run the commands, match them to lesson checks, and submit",
+    )
     shell.add_argument("--run-init", action="store_true", help="run lesson init commands locally")
     shell.add_argument(
         "--image",

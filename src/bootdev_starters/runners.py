@@ -114,9 +114,17 @@ def print_task_type_notice(lesson: dict, lesson_ref: str | None = None) -> None:
         )
         return
     if task_type == "type_github_checks":
+        reference = lesson_ref or lesson.get("uuid") or lesson.get("slug")
         print(
-            "This lesson requires GitHub repository checks and cannot be "
-            "completed by this CLI."
+            "This lesson checks a GitHub repository. Run it with: "
+            f"bootdev-starters run {reference} "
+            "(it will ask for the repository URL), or pass --repo <url>."
+        )
+        return
+    if task_type in {"type_code", "type_code_tests", "type_code_sql"}:
+        print(
+            "This is a code lesson. Run it locally with: "
+            f"bootdev-starters run {lesson_ref or lesson.get('uuid')}"
         )
         return
 
@@ -141,6 +149,7 @@ def maybe_run_lesson(lesson: dict, lesson_ref: str, force: bool = False) -> None
         "type_text_input": "text",
         "type_shell": "shell",
         "type_interview_chat": "interview",
+        "type_github_checks": "run",
     }
     command = command_by_type.get(lesson.get("type"))
     if not command:
@@ -231,8 +240,7 @@ def maybe_submit(
 
 def command_choice(args: argparse.Namespace) -> int:
     lesson = lesson_payload(args.lesson)
-    if print_free_lesson_notice(lesson):
-        return 0
+    print_free_lesson_notice(lesson)
     data = lesson_data(lesson, "lessonDataMultipleChoice")
     questions = data.get("questions") or []
     score = 0
@@ -263,8 +271,7 @@ def command_choice(args: argparse.Namespace) -> int:
 
 def command_text(args: argparse.Namespace) -> int:
     lesson = lesson_payload(args.lesson)
-    if print_free_lesson_notice(lesson):
-        return 0
+    print_free_lesson_notice(lesson)
     data = lesson_data(lesson, "lessonDataTextInput")
     print(data.get("readme", ""))
     response = input("\nResponse: ")
@@ -275,8 +282,7 @@ def command_text(args: argparse.Namespace) -> int:
 
 def command_shell(args: argparse.Namespace) -> int:
     lesson = lesson_payload(args.lesson)
-    if print_free_lesson_notice(lesson):
-        return 0
+    print_free_lesson_notice(lesson)
     data = lesson_data(lesson, "lessonDataShell")
     shell_data = data.get("shellData")
     if shell_data is None:
@@ -298,9 +304,16 @@ def command_shell(args: argparse.Namespace) -> int:
     container_command = []
     if init_commands:
         container_command.extend(init_commands)
-    if args.command:
-        container_command.append(args.command)
-    if args.command:
+    commands = args.command or []
+    if isinstance(commands, str):
+        commands = [commands]
+    if commands:
+        container_command.extend(commands)
+    if args.submit:
+        from .localrun import submit_shell_lesson
+
+        return submit_shell_lesson(args, lesson)
+    if commands:
         run_shell_lesson(
             directory, container_command, args.image, args.runtime, args.install_wsl
         )
@@ -420,8 +433,7 @@ def run_llm(messages: list[dict[str, str]], args: argparse.Namespace) -> str | N
 
 def command_interview(args: argparse.Namespace) -> int:
     lesson = lesson_payload(args.lesson)
-    if print_free_lesson_notice(lesson):
-        return 0
+    print_free_lesson_notice(lesson)
     data = lesson_data(lesson, "lessonDataInterviewChat")
     student_prompt = data.get("studentPrompt", "")
     acceptance_criteria = data.get("acceptanceCriteria") or ""

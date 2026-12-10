@@ -13,18 +13,23 @@ import httpx
 from .config import USER_AGENT
 
 
-def starter_files(lesson: dict) -> list[dict]:
+def lesson_files(lesson: dict, *, include_hidden: bool = False) -> list[dict]:
     for data_key, data in lesson.items():
         if not data_key.startswith("lessonData") or not isinstance(data, dict):
             continue
         files = data.get("starterFiles") or []
         if files:
             return [
-                file
-                for file in files
-                if isinstance(file, dict) and file.get("isHidden") is not True
+                entry
+                for entry in files
+                if isinstance(entry, dict)
+                and (include_hidden or entry.get("isHidden") is not True)
             ]
     return []
+
+
+def starter_files(lesson: dict) -> list[dict]:
+    return lesson_files(lesson)
 
 
 def lesson_readme(lesson: dict) -> str:
@@ -298,24 +303,25 @@ def write_lesson(
     return len(destinations)
 
 
-def print_free_lesson_notice(lesson: dict) -> bool:
+def print_free_lesson_notice(lesson: dict) -> None:
+    """Mention that a lesson is free without blocking local use."""
     if lesson.get("isFree") is not True:
-        return False
-    course_slug = lesson.get("courseSlug", "")
-    course_url = f"https://www.boot.dev/courses/{course_slug}" if course_slug else "https://www.boot.dev"
-    print(f"{lesson.get('title', lesson.get('slug', 'This lesson'))} is free; complete it on Boot.dev: {course_url}")
-    return True
-
-
-def print_all_free_course_notice(course: dict, lessons: list[tuple[dict, str]]) -> bool:
-    if not lessons or not all(lesson.get("isFree") is True for lesson, _ in lessons):
-        return False
-    course_url = f"https://www.boot.dev/courses/{course.get('slug', '')}"
+        return
     print(
-        f"All lessons in {course.get('title', course.get('slug', 'this course'))} "
-        f"are free; complete them on Boot.dev: {course_url}"
+        "Note: this lesson is free on Boot.dev; local runs and submissions "
+        "work the same here."
     )
-    return True
+
+
+def print_free_course_notice(course: dict, lessons: list[tuple[dict, str]]) -> None:
+    """Mention that a whole course is free without blocking local use."""
+    if not lessons or not all(lesson.get("isFree") is True for lesson, _ in lessons):
+        return
+    print(
+        f"Note: all lessons in "
+        f"{course.get('title', course.get('slug', 'this course'))} are free on "
+        "Boot.dev; local runs and submissions work the same here."
+    )
 
 
 def print_local_progress_notice() -> None:

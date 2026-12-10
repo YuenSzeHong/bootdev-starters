@@ -135,13 +135,11 @@ def requested_course(value: str | None, directory: str) -> dict:
     return course_payload(course_ref)
 
 
-def downloadable_lesson(
-    lessons: list[tuple[dict, str]], start: int, step: int
+def adjacent_lesson(
+    lessons: list[tuple[dict, str]], index: int
 ) -> tuple[dict, str] | None:
-    for index in range(start, len(lessons)) if step > 0 else range(start, -1, -1):
-        lesson, chapter_slug = lessons[index]
-        if lesson.get("isFree") is not True:
-            return lesson, chapter_slug
+    if 0 <= index < len(lessons):
+        return lessons[index]
     return None
 
 
@@ -156,8 +154,7 @@ def save_course_lesson(
     run: bool = False,
 ) -> int:
     detail = lesson_payload(lesson["uuid"])
-    if print_free_lesson_notice(detail):
-        return 0
+    print_free_lesson_notice(detail)
     print_task_type_notice(detail, lesson["uuid"])
     lesson_output = output
     count = write_lesson(detail, lesson_output, force, include_readme)

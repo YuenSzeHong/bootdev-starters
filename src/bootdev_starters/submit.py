@@ -102,6 +102,8 @@ def build_payload(
     answers: list[str] | None = None,
     input_text: str | None = None,
     directory: Path | None = None,
+    shell_results: list[dict] | None = None,
+    sql_result: dict | None = None,
 ) -> dict:
     lesson_type = lesson.get("type")
     answers = answers or []
@@ -110,10 +112,12 @@ def build_payload(
     if lesson_type == "type_choice":
         return {"inputs": build_choice_answers(lesson, answers)}
 
-    if lesson_type in {"type_text_input", "type_interview_chat"}:
-        if input_text is None:
+    if lesson_type in {"type_text_input", "type_interview_chat", "type_github_checks"}:
+        if input_text is None or not input_text.strip():
+            if lesson_type == "type_github_checks":
+                raise PayloadError("This lesson needs a git repository URL")
             raise PayloadError("This lesson type needs a text answer")
-        return {"input": input_text}
+        return {"input": input_text.strip()}
 
     if lesson_type in {"type_code", "type_code_tests"}:
         payload = {
@@ -124,22 +128,27 @@ def build_payload(
             payload["codeLastModAt"] = lesson["codeLastMod"]
         return payload
 
-    if lesson_type == "type_github_checks":
-        raise UnsupportedLesson(
-            "type_github_checks lessons need GitHub repository checks; "
-            "complete them on Boot.dev"
-        )
-
     if lesson_type == "type_code_sql":
-        raise UnsupportedLesson(
-            "type_code_sql submissions need the browser table editor "
-            "(headings/rows); this client does not support them yet"
-        )
+        if sql_result is None:
+            raise PayloadError(
+                "SQL submissions need the query result; run the lesson first"
+            )
+        payload = {
+            "files": collect_code_files(lesson, directory),
+            "headings": sql_result.get("Headings") or [],
+            "rows": sql_result.get("Rows") or [],
+        }
+        if lesson.get("codeLastMod"):
+            payload["codeLastModAt"] = lesson["codeLastMod"]
+        return payload
+
     if lesson_type == "type_shell":
-        raise UnsupportedLesson(
-            "type_shell submissions need per-command shell results; "
-            "this client does not support them yet"
-        )
+        if not shell_results:
+            raise PayloadError(
+                "Shell submissions need the results of the lesson commands"
+            )
+        return {"shellResults": shell_results}
+
     if lesson_type == "type_cli":
         raise UnsupportedLesson(
             "type_cli lessons must be run or submitted with the official "

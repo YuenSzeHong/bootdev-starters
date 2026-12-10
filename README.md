@@ -49,7 +49,7 @@ bootdev-starters login
 # 1. 找一门课
 bootdev-starters courses python
 
-# 2. 新建学习目录，下载第一个付费课时
+# 2. 新建学习目录，下载第一个课时
 mkdir my-course && cd my-course
 bootdev-starters init learn-memory-management-c
 
@@ -154,6 +154,10 @@ bootdev-starters submit [lesson] [options]
 | `--input TEXT` | 文本题、面试题的回答；代码题的附加输入 |
 | `--input-file FILE` | 从文件读取回答 |
 | `--directory DIR` | 代码题读取文件的目录，默认 `.` |
+| `--repo URL` / `--input URL` | GitHub checks 课的仓库地址；省略时交互提示或读 stdin |
+| `--command CMD` | shell 课要执行的命令，可重复 |
+| `--image IMAGE` | shell 课容器镜像，默认 `ubuntu:24.04` |
+| `--runtime` | shell 课运行环境：`auto` / `native` / `docker` / `podman` / `wsl` |
 | `--dry-run` | 只打印将发送的 JSON，不发请求；无需登录 |
 
 示例：
@@ -177,11 +181,12 @@ bootdev-starters submit <lesson> -a 1 --dry-run
 - `type_choice`：提交 `{"inputs": [...]}`。
 - `type_text_input` / `type_interview_chat`：提交 `{"input": "..."}`。
 - `type_code` / `type_code_tests`：提交文件内容、`codeLastModAt` 和可选的 `input`。
+- `type_shell`：把 `--command` 的结果整理成 `{"shellResults": [...]}`。
+- `type_code_sql`：执行本地 SQL 后提交 `{"files", "headings", "rows", "codeLastModAt"}`。
+- `type_github_checks`：提交 `{"input": "<repo URL>"}`，仓库检查由服务端完成。
 - `type_cli`：桥接官方 CLI，执行 `bootdev submit <lesson-uuid>`；未安装官方 CLI 时会给出安装提示。
 
 代码题只提交课时定义的 starter files：按文件名读取 `--directory` 下的文件，缺失时回退到 starter 内容；不会扫描额外创建的文件。
-
-`type_shell`、`type_code_sql`、`type_github_checks` 需要的编辑器/终端状态目前无法可靠重建，会明确报错，不会发送不完整的提交。
 
 提交成功时返回 `resultSlug: success`；`failure` 或 `system-error` 会以退出码 `1` 结束。`noop` 表示服务端没有产生新的完成记录（例如重复提交）。
 
@@ -215,7 +220,7 @@ bootdev-starters lesson <lesson> [-o DIR] [--force] [--include-readme] [--run]
 | `--include-readme` | 同时写入 `README.md`（作业说明），并下载其中引用的 mp4 |
 | `--run` | 下载后直接运行支持的课型，不再询问 |
 
-免费课时不会下载，只打印 Boot.dev 上的课程链接。
+免费课时也可以正常下载、本地运行和提交；免费与否只影响 Boot.dev 是否允许记录进度，客户端不会拦截。
 
 ### `course` — 下载整门课
 
@@ -229,7 +234,7 @@ bootdev-starters course [course] [-o DIR] [--force] [--include-readme]
 starter-files/<course-slug>/<chapter-slug>/<lesson-slug>/
 ```
 
-免费课时会被跳过。
+整门课的所有课时都会被下载，包括免费课时。
 
 ### `init` — 初始化学习目录
 
@@ -237,7 +242,7 @@ starter-files/<course-slug>/<chapter-slug>/<lesson-slug>/
 bootdev-starters init [course] [directory] [-o DIR] [--force] [--run] [--include-readme]
 ```
 
-下载课程中**第一个付费课时**到指定目录（默认当前目录），并写入 `.bootdev-current`。
+下载课程中的**第一个课时**到指定目录（默认当前目录），并写入 `.bootdev-current`。
 
 ### `next` / `prev` / `refetch` — 导航
 
@@ -247,8 +252,8 @@ bootdev-starters prev    [course] [directory] [--include-readme] [--run]
 bootdev-starters refetch [course] [directory] [--include-readme] [--run]
 ```
 
-- `next`：下一个付费课时；所有课时都走完时打印课程完成提示，若后面只剩免费课时则提示没有下一个付费课时
-- `prev`：上一个付费课时
+- `next`：下一个课时；所有课时都走完时打印课程完成提示
+- `prev`：上一个课时
 - `refetch`：重新下载当前课时，并重置 `.bootdev-current`
 
 这三个命令会**强制覆盖**目标文件（等同于 `--force`）。
@@ -277,6 +282,44 @@ bootdev-starters text <lesson> [--submit]
 
 显示题目并接收一次输入。未登录时仅用于本地练习；登录后会询问是否提交，`--submit` 跳过询问。显式提交失败时退出码为 `1`。
 
+### `doctor` — 检查本地环境
+
+```bash
+bootdev-starters doctor <lesson> [--directory DIR] [--json]
+```
+
+检查这一课在本地需要的文件和工具：starter files、语言工具链（Python / Go / TypeScript / C / Rust）、测试运行器（pytest、tsc、Bun、`go`、`clang`/`cc`），以及 SQL 课使用的 Boot.dev SQL API。GitHub checks 课会提示准备仓库 URL。
+
+只做检查，不修改文件，也不会提交。`--json` 输出机器可读结果。
+
+### `run` — 本地运行代码课
+
+```bash
+bootdev-starters run <lesson> [--directory DIR] [--all] [--submit] [--dry-run]
+```
+
+| 参数 | 说明 |
+|---|---|
+| `--directory DIR` | 本地课时目录，默认 `.` |
+| `--all` | 连 submit-only 用例一起跑（等价于网页上点 Submit 时跑的用例） |
+| `--submit` | 本地通过后提交；也会跑 submit-only 用例 |
+| `--repo URL` / `--input URL` | GitHub checks 课的仓库地址 |
+| `--command CMD` | shell 课要执行的命令，可重复 |
+| `--dry-run` | 只打印将发送的提交 JSON |
+
+各课型的行为：
+
+- `type_code`：运行入口文件，把 stdout 与课时期望输出逐行比较。
+- `type_code_tests`：默认只跑 run cases；`--all` 或 `--submit` 才跑 submit cases。
+- `type_code_sql`：调用 Boot.dev SQL API 执行本地 SQL 文件并打印结果。
+- `type_github_checks`：收集仓库 URL 后交给服务端检查；没传 `--repo`/`--input` 时，真终端会直接询问，管道会读 stdin。
+- `type_shell`：用 `--command` 给出的命令在本机 bash 或容器里执行，并按课时检查项匹配。
+- `type_cli`：桥接官方 `bootdev run`，不重写云端检查。
+
+测试类课时在临时副本里运行，并自动注入隐藏的 harness 文件（如 `unit_test.ts`、`munit.h`），不会改动本地文件。Go 课时如果缺少 `go.mod` 会自动补一个临时的；TypeScript 课时会先跑一次 `tsc --noEmit`。
+
+本地通过不等于服务端一定通过：部分课程会在提交时追加隐藏用例。
+
 ### `shell` — 运行 shell 课时
 
 ```bash
@@ -296,13 +339,15 @@ bootdev-starters shell <lesson> \
 
 `--runtime auto` 的选择顺序：
 
-1. 有 `docker` → Docker
-2. 有 `podman` → Podman
-3. Linux → 本机 bash
+1. Linux → 本机 bash
+2. 有 `docker` → Docker
+3. 有 `podman` → Podman
 4. Windows 且有 `wsl.exe` → WSL
 5. Windows 且都没有 → 询问是否 `wsl --install`
 
-Docker/Podman 会把当前目录挂载到容器内的 `/home/user`。
+Docker/Podman 会把当前目录挂载到容器内的 `/home/user`。如果想在 Linux 上强制用容器，传 `--runtime docker`。
+
+`--submit` 会把每条 `--command` 的执行结果整理成 `shellResults` 提交；每个 `--command` 对应课时里的一条检查。不传 `--submit` 时只做本地匹配。
 
 ### `interview` — 模拟面试课
 
@@ -373,29 +418,41 @@ Ollama 需要显式指定：`--llm-provider ollama`，默认地址 `http://local
 | `type_choice` | ✅ `choice` | ✅ `submit` / `choice --submit` | 本地判分后提交答案 |
 | `type_text_input` | ✅ `text` | ✅ `submit` / `text --submit` | 提交单段文本 |
 | `type_interview_chat` | ✅ `interview` | ✅ `submit --input` | 本地面试需要 LLM；提交最终回答 |
-| `type_shell` | ✅ `shell` | ❌ | 提交需要逐条 `shellResults`，暂不支持 |
+| `type_shell` | ✅ `shell` | ✅ `shell --submit` / `submit --command` | 提交逐条 `shellResults` |
 | `type_cli` | 官方 CLI | ✅ 桥接 | 执行 `bootdev submit <lesson-uuid>` |
-| `type_code` / `type_code_tests` | ❌ | ✅ `submit` | 读取本地 starter files 后提交 |
-| `type_code_sql` | ❌ | ❌ | 需要浏览器表格编辑器的 `headings`/`rows` |
-| `type_github_checks` | ❌ | ❌ | 需要 GitHub 仓库检查 |
+| `type_code` | ✅ `run` | ✅ `run --submit` / `submit` | 运行入口并比较期望输出 |
+| `type_code_tests` | ✅ `run` | ✅ `run --submit` / `submit` | 支持 Python / Go / TypeScript / JavaScript / C / Rust |
+| `type_code_sql` | ✅ `run` | ✅ `run --submit` / `submit` | 通过 Boot.dev SQL API 执行 |
+| `type_github_checks` | URL 收集 | ✅ `submit --repo` | 仓库检查由服务端完成 |
+
+`type_code_tests` 的本地运行细节：
+
+| 语言 | 运行器 | 默认用例 | `--all` / `--submit` |
+|---|---|---|---|
+| Python | pytest | 跳过 `pytest.mark.submit` | 包含 submit 用例 |
+| Go | `go test` | `withSubmit=false` | `withSubmit=true` |
+| TypeScript | Bun / tsx + `tsc --noEmit` | `withSubmit=false` | `withSubmit=true` |
+| JavaScript | Bun / node | `withSubmit=false` | `withSubmit=true` |
+| C | clang / cc | 只编译 RUN 用例 | 通过 `BOOTDEV_SUBMIT=1` 跑 SUBMIT 用例 |
+| Rust | cargo test / rustc --test | 全部 | 全部 |
 
 ## 常见问题
 
-**为什么免费课时没有下载？**
+**免费课时会怎样？**
 
-免费课时需要在 Boot.dev 网页上完成。命令会打印课程链接后退出。
+免费课时的 starter files 也能下载、本地运行和提交，客户端不会因为 `isFree` 拦截。能否记入 Boot.dev 进度由账号权限决定：免费课时通常可以直接记录，付费课时需要会员；没有权限时服务端会拒绝，客户端会把结果原样显示出来。
 
 **为什么 `type_cli` 提示需要官方 CLI？**
 
-`type_cli` 的检查逻辑（跑命令、比对输出）在官方 CLI 里。本客户端不重写这套检查，而是把提交桥接给 `bootdev submit <lesson-uuid>`；运行课时也建议用官方 `bootdev run`。`type_github_checks` 则需要 GitHub 仓库检查，只能在 Boot.dev 网页完成。
+`type_cli` 的检查逻辑（跑命令、比对输出）在官方 CLI 里。本客户端不重写这套检查：`run` 会执行 `bootdev run <lesson-uuid>`，`submit` 会执行 `bootdev submit <lesson-uuid>`。`type_github_checks` 现在可以直接提交仓库 URL，GitHub 检查由 Boot.dev 服务端完成。
 
 **`next` 提示 “Could not find the current lesson”？**
 
 当前目录没有 `.bootdev-current`，且本地文件与课时内容匹配度不足。先运行 `init`，或显式传入课程参数。
 
-**Docker 已安装，但我想用本机 bash？**
+**Docker 已安装，但 `auto` 用了本机 bash？**
 
-加 `--runtime native`（仅 Linux）。
+Linux 上 `auto` 优先用本机 bash；要用容器加 `--runtime docker`。macOS / Windows 上 `auto` 会优先找 Docker / Podman / WSL。
 
 **公司网络需要代理？**
 

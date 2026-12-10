@@ -14,6 +14,8 @@ src/bootdev_starters/
 ├── content.py     starter files、README 渲染、视频下载、写盘
 ├── state.py       .bootdev-current、current 检测、next/prev 导航
 ├── runners.py     choice/text/shell/interview 运行器与 LLM 调用
+├── languages.py   语言规格、入口/测试文件、工具链发现
+├── localrun.py    doctor/run、测试 harness 注入、SQL/GitHub/shell 提交
 └── __main__.py    python -m bootdev_starters
 ```
 
@@ -27,6 +29,7 @@ cli ──> api ──> http ──> config
  ├──> submit ──> auth, content
  ├──> runners ──> api, auth, content, http, submit
  ├──> state ──> api, content, runners
+ ├──> localrun ──> api, auth, content, http, languages, submit
  └──> content ──> http, config
 ```
 
@@ -35,6 +38,8 @@ cli ──> api ──> http ──> config
 - `auth` 不依赖任何命令模块；`cli` 只做参数解析和命令编排。
 - `content` 不依赖 `state` / `runners`，保持可单独测试。
 - `state` 单向依赖 `runners`（`save_course_lesson` 会触发 `maybe_run_lesson`），反向没有依赖，因此不存在循环导入。
+- `localrun` 只负责本地执行、harness 注入和本地检查；命令编排留在 `cli`。
+- `languages` 不依赖项目内其它模块，可单独测试。
 - `api` / `private` 只负责取数据，不打印、不写盘；`submit` 只负责构造和发送提交。
 - `http` 不知道认证细节；Bearer 头和刷新逻辑在 `auth.Session`。
 
@@ -115,6 +120,17 @@ lesson_payload(uuid)
 - 测试可用 `httpx.MockTransport`，不启服务器也能覆盖刷新、401 重试和提交分支。
 - CLI 只用同步 `Client`，不引入 async 复杂度。
 
+## 本地运行
+
+`doctor` 和 `run` 都由 `localrun.py` 实现：
+
+- `doctor_checks()` 根据课时类型检查 starter files、语言工具链、测试运行器、SQL API 或官方 CLI。
+- `type_code` 直接运行入口文件，并用 `output_matches()` 与 `codeExpectedOutput` 比较。
+- `type_code_tests` 在 `lesson_copy()` 的临时目录里运行；`inject_harness_files()` 会把 `isHidden` 的测试 harness（`unit_test.ts`、`munit.h` 等）写入副本。
+- Go 缺少 `go.mod` 时写入临时 module；TypeScript 先跑 `tsc --noEmit`；C 编译时注入内置 `munit.h`。
+- run-only 与 submit 用例通过语言各自开关切换：pytest 的 `-m "not submit"`、Go/TS 的 `withSubmit`、C 的 `BOOTDEV_SUBMIT` 环境变量。
+- `--submit` 在本地通过后复用 `submit.py` 的提交路径；本地失败时不会提交。
+
 ## 自调用
 
 `maybe_run_lesson()` 在用户同意后以子进程运行对应课时命令：
@@ -150,12 +166,12 @@ lesson_payload(uuid)
 
 ## 路线图
 
-已完成：登录/登出/状态、进度读取、choice/text/code/interview 提交、type_cli 桥接。
+已完成：登录/登出/状态、进度读取、choice/text/code/shell/SQL/GitHub 提交、type_cli 桥接、doctor/run 本地运行。
 
 后续：
 
-1. `type_shell` 的 `shellResults` 和 `type_code_sql` 的 `headings`/`rows` 构造。
-2. `type_cli` 运行侧桥接（目前只桥接提交）。
+1. 用更多真实课时回归 GitHub checks 的成功路径和 SQL 提交。
+2. 把 pytest 加入开发依赖，避免依赖全局安装。
 3. 为 `Session` 刷新竞争、payload 构造、进度汇总补自动化测试。
 
 进度模型和提交细节见 [progress-model.md](progress-model.md)。
