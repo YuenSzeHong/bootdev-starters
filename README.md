@@ -59,7 +59,11 @@ bootdev-starters next
 # 4. 如果这一课是选择题，在本地做；--submit 会同时提交
 bootdev-starters choice <lesson-uuid> --submit
 
-# 5. 查看 Boot.dev 上的课程进度
+# 5. 代码课：先检查环境，再本地运行；--submit 通过后提交
+bootdev-starters doctor <lesson-uuid> --directory .
+bootdev-starters run <lesson-uuid> --directory . --submit
+
+# 6. 查看 Boot.dev 上的课程进度
 bootdev-starters progress
 ```
 
