@@ -3,6 +3,7 @@ name = "bootdev-starters"
 version = "0.1.0"
 description = "Read Boot.dev lessons locally, download starter files, and track progress"
 readme = "README.md"
+license = { text = "MIT" }
 authors = [
     { name = "YuenSzeHong", email = "szehong26@gmail.com" }
 ]
