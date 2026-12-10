@@ -1,0 +1,104 @@
+# Boot.dev 进度与提交模型（源码级笔记）
+
+来源：Boot.dev Nuxt 生产 bundle（分析副本在本地 `res/bootdev-js/`，已被 `.gitignore` 忽略）。以下结论均来自 beautify 后的源码，不是猜测。
+
+## 数据结构
+
+前端唯一权威进度在 courses store：
+
+```js
+courseProgress: Map<courseUUID, {
+  courseUUID,
+  chapters: [
+    { uuid, title, lessons: [
+      { uuid, title, isRequired, isComplete, isReset }
+    ]}
+  ]
+}>
+```
+
+- 进度只有 `isComplete` / `isReset` 两个布尔值，没有分数。
+- 百分比由 UI 用 `calcNumCompleteLessons / calcNumTotalLessons` 现算。
+
+## 进度从哪里来（三个写入口）
+
+| 入口 | 请求 | 范围 |
+|---|---|---|
+| 初次加载 | `GET /v1/dashboard_content[?courseUUID=]` | 只写入当前课程的 `currentCourseProgress` |
+| 打开课时 | `GET /v1/course_progress_by_lesson/{lessonUUID}` | 整门课全量覆盖 |
+| 提交成功 | 先乐观翻转单课时，再 `GET /v1/course_progress_by_lesson/{lessonUUID}` | 整门课全量覆盖 |
+
+注意：`course_progress_by_lesson` 的参数是**课时 UUID**，返回体中才包含 `courseUUID`。传课程 UUID 会得到 `404 {"error":"Course UUID not found"}`。
+
+`dashboard_content.currentPathProgress` 是 `courseUUID → 摘要` 的映射，只用于路径卡片的百分比，不是完整进度。
+
+## 提交时序
+
+```
+POST /v1/lessons/{lessonUUID}/
+  body = payload
+       + contentLastMod   (课内容的 lastMod)
+       + userTimezone
+
+→ submission event:
+  {
+    eventUUID, resultSlug, resultMessage,
+    xpReward, xpBreakdown,
+    submissionType, lessonUUID, courseUUID, ...
+  }
+```
+
+前端 `onLessonCompletion(event)`：
+
+1. 用 `eventUUID` 去重（内存保留最近 64 个）。
+2. `resultSlug === "success"`：
+   - 乐观更新成就（`successCount++`、streak/armor）；
+   - 乐观更新 XP / embers；
+   - 乐观翻转该课时 `isComplete=true, isReset=false`；
+   - `GET /v1/course_progress_by_lesson/{lessonUUID}` 整门课覆盖；
+   - `GET /v1/lessons/next_cli`；
+   - `GET /v1/lesson_completion_feed`；
+   - dashboard 消息、spellbook 解锁检查。
+3. `resultSlug === "failure"`：只处理 armor/streak，不动进度。
+4. `resultSlug === "noop"`：只提示 `resultMessage`（例如重复提交不再给 XP）。
+5. `resultSlug === "system-error"`：报错。
+
+关键结论：**提交响应本身不返回进度状态**。拿到 `success` 后必须重新拉一次 `course_progress_by_lesson`，CLI 也应如此，不需要模拟前端的乐观更新。
+
+## 相关端点
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/v1/static/courses/overview` | 课程概览（匿名） |
+| GET | `/v1/static/lessons/{uuid}` | 课时内容（匿名） |
+| GET | `/v1/courses/{courseUUID}` | 课程结构（匿名） |
+| GET | `/v1/dashboard_content` | 当前课程、当前课时、当前课程进度 |
+| GET | `/v1/course_progress_by_lesson/{lessonUUID}` | 整门课进度 |
+| GET | `/v1/users/lessons/{lessonUUID}` | 用户课时数据 |
+| GET | `/v1/users/lessons/{lessonUUID}/code_history` | 代码历史 |
+| GET | `/v1/lessons/next_cli` | 下一个 CLI 课时；404 表示没有 |
+| GET | `/v1/lesson_completion_feed` | 最近完成记录 |
+| POST | `/v1/lessons/{uuid}/` | 提交课时（注意尾斜杠） |
+| POST | `/v1/challenges/{uuid}/` | 提交 challenge |
+| POST | `/v1/compile/{go,rust,c}` | 编译代码 |
+| POST | `/v1/courses_sql_api` | 执行 SQL |
+
+## payload 形状
+
+| 课型 | payload |
+|---|---|
+| `type_choice` | 裸答案字符串数组（展开为 `{"0": "...", ...}`） |
+| `type_text_input` | 单空 `{input}`；多空 `{inputs: [...]}` |
+| `type_interview_chat` | `{input}` |
+| `type_shell` | `{shellResults: [...]}` |
+| `type_code` / `type_code_tests` | `{input, files: [{name, content}], codeLastModAt}` |
+| `type_code_sql` | `{files, headings, rows, codeLastModAt}` |
+
+`contentLastMod` 与 `userTimezone` 由提交层统一注入，课型 payload 不用重复带。
+
+## 对 CLI 的含义
+
+- 匿名模式可以读课程/课时/答案，但**不能**读用户进度、不能提交。
+- 登录后提交成功，只需一次 `course_progress_by_lesson/{lessonUUID}` 即可同步权威进度。
+- 不要依赖 `dashboard_content` 做全量进度；它只覆盖当前课程。
+- 自动保存只写 localStorage，没有服务端草稿端点，CLI 不需要同步草稿。
