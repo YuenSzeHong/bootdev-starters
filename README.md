@@ -1,16 +1,18 @@
 # bootdev-starters
 
-非官方的 [Boot.dev](https://www.boot.dev) 命令行客户端：浏览课程、下载 starter files（不含答案）、在本地运行课时。
+**English** | [简体中文](README.zh-CN.md)
 
-**匿名模式**只使用公开接口，可以浏览课程、下载 starter files、在本地练习；**登录后**还能读取课程进度、把完成的课时提交到 Boot.dev。登录凭据与官方 CLI 共用同一份配置文件，但不需要安装官方 CLI。
+An unofficial [Boot.dev](https://www.boot.dev) command-line client: browse courses, download starter files (solutions excluded), and run lessons locally.
 
-> 本项目与 Boot.dev 官方无关。请遵守 Boot.dev 的服务条款，下载内容仅用于个人学习。
+In **anonymous mode** it only uses public endpoints, so you can browse courses, download starter files, and practice locally. After **logging in** you can also read your course progress and submit completed lessons to Boot.dev. Credentials are shared with the official CLI through the same config file, but the official CLI does not need to be installed.
 
-## 安装
+> This project is not affiliated with Boot.dev. Please comply with Boot.dev's terms of service; downloaded content is for personal learning only.
 
-需要 Python 3.11+。3.11 是能覆盖本项目所用语法和标准库的最低版本，开发环境使用 3.12；代码没有使用 3.12+ 的专属特性，因此保留更宽的系统兼容性。
+## Installation
 
-**方式一：uv（推荐）**
+Requires Python 3.11+. Python 3.11 is the lowest version covering the syntax and standard library used by this project; development uses 3.12. The code does not rely on 3.12+-only features, which keeps compatibility with older systems.
+
+**Option 1: uv (recommended)**
 
 ```bash
 git clone <repo-url> bootdev-starters
@@ -19,236 +21,236 @@ uv tool install .
 bootdev-starters --help
 ```
 
-开发时也可以不安装，直接在仓库里运行：
+For development you can also run directly from the repository without installing:
 
 ```bash
 uv sync
 uv run bootdev-starters --help
 ```
 
-**方式二：pip / pipx**
+**Option 2: pip / pipx**
 
 ```bash
 pip install .
-# 或
+# or
 pipx install .
 ```
 
-**方式三：仓库内直接执行（无需安装）**
+**Option 3: run from the repository without installing**
 
 ```bash
 ./bootdev-starters --help
 ```
 
-## 快速开始
+## Quick start
 
 ```bash
-# 0. 可选：登录（不登录也能下载和本地练习）
+# 0. Optional: log in (downloading and local practice work without login)
 bootdev-starters login
 
-# 1. 找一门课
+# 1. Find a course
 bootdev-starters courses python
 
-# 2. 新建学习目录，下载第一个课时
+# 2. Create a study directory and download the first lesson
 mkdir my-course && cd my-course
 bootdev-starters init learn-memory-management-c
 
-# 3. 下载下一课时
+# 3. Download the next lesson
 bootdev-starters next
 
-# 4. 如果这一课是选择题，在本地做；--submit 会同时提交
+# 4. For a multiple-choice lesson, answer locally; --submit also submits
 bootdev-starters choice <lesson-uuid> --submit
 
-# 5. 代码课：先检查环境，再本地运行；--submit 通过后提交
+# 5. Code lessons: check the environment first, then run locally; --submit submits after passing
 bootdev-starters doctor <lesson-uuid> --directory .
 bootdev-starters run <lesson-uuid> --directory . --submit
 
-# 6. 查看 Boot.dev 上的课程进度
+# 6. Check your progress on Boot.dev
 bootdev-starters progress
 ```
 
-`init`、`next`、`prev`、`refetch` 会在当前目录写入 `.bootdev-current`，后续命令会自动识别课程和当前课时。
+`init`, `next`, `prev`, and `refetch` write `.bootdev-current` in the current directory, and later commands detect the course and current lesson automatically.
 
-## 课程和课时标识
+## Course and lesson identifiers
 
-大多数命令都接受以下任意一种写法：
+Most commands accept any of the following forms:
 
-| 类型 | 示例 |
+| Type | Example |
 |---|---|
 | UUID | `8926592f-99b6-4398-a02f-f52e20677f64` |
 | slug | `learn-memory-management-c` |
 | URL | `https://www.boot.dev/courses/learn-memory-management-c` |
-| 课时 URL | `https://www.boot.dev/lessons/<lesson-uuid>` |
+| Lesson URL | `https://www.boot.dev/lessons/<lesson-uuid>` |
 
-省略课程参数时，默认使用 **Learn Memory Management in C**（`learn-memory-management-c`）。
+When the course argument is omitted, the default is **Learn Memory Management in C** (`learn-memory-management-c`).
 
-## 全局选项
+## Global options
 
-全局选项必须写在子命令**前面**：
+Global options must come **before** the subcommand:
 
 ```bash
 bootdev-starters --anonymous progress
 bootdev-starters --config ./test-config.yaml status
 ```
 
-| 选项 | 说明 |
+| Option | Description |
 |---|---|
-| `--config PATH` | 指定配置文件；优先级高于 `BOOTDEV_CONFIG` 和默认路径 |
-| `--anonymous` | 忽略已保存的凭据，所有请求都走匿名公开接口 |
-| `--no-submit` | 禁止任何提交；`choice`/`text` 的 `--submit` 和 `submit` 命令都会被拒绝 |
+| `--config PATH` | Use a specific config file; takes precedence over `BOOTDEV_CONFIG` and default paths |
+| `--anonymous` | Ignore saved credentials; all requests use anonymous public endpoints |
+| `--no-submit` | Forbid all submissions; `choice`/`text` `--submit` and the `submit` command are rejected |
 
-`--no-submit` 适合只想本地练习、担心误写进度的场景。`submit --dry-run` 不受它影响。
+`--no-submit` is useful when you only want to practice locally and worry about accidentally writing progress. `submit --dry-run` is not affected by it.
 
-## 命令参考
+## Command reference
 
-### `login` — 登录
+### `login` — log in
 
 ```bash
-bootdev-starters login            # 交互式粘贴登录码
-bootdev-starters login <code>     # 直接传入登录码（适合脚本）
+bootdev-starters login            # paste the login code interactively
+bootdev-starters login <code>     # pass the login code directly (for scripts)
 ```
 
-1. 打开终端提示的地址（默认 <https://boot.dev/cli/login>），用 Boot.dev 账号登录。
-2. 页面会显示一个一次性登录码，复制并粘贴到终端。
-3. 登录成功后，access token、refresh token 和刷新时间会写入配置文件。
+1. Open the URL shown in the terminal prompt (default <https://boot.dev/cli/login>) and sign in with your Boot.dev account.
+2. The page shows a one-time login code; copy it and paste it into the terminal.
+3. On success, the access token, refresh token, and refresh timestamp are written to the config file.
 
-登录码只用于换取 token；密码不会经过本客户端。凭据文件权限为 `0600`，并与官方 CLI 共用同一份 YAML。
+The login code is only used to exchange for tokens; your password never passes through this client. The credentials file has `0600` permissions and is the same YAML file the official CLI uses.
 
-### `logout` — 登出
+### `logout` — log out
 
 ```bash
 bootdev-starters logout
 ```
 
-先尽力调用服务端登出接口，然后清空本地的 `access_token`、`refresh_token` 和 `last_refresh`。即使网络不可用，本地凭据也会被清除。
+Best-effort calls the server logout endpoint, then clears the local `access_token`, `refresh_token`, and `last_refresh`. Local credentials are cleared even if the network is unavailable.
 
-### `status` — 查看登录状态
+### `status` — show login status
 
 ```bash
 bootdev-starters status
 bootdev-starters status --json
 ```
 
-显示当前模式（`authenticated` / `anonymous`）、配置文件路径、账号 handle。token 过期时会提示重新登录。
+Shows the current mode (`authenticated` / `anonymous`), the config file path, and your account handle. When the token has expired, it prompts you to log in again.
 
-### `progress` — 查看课程进度
+### `progress` — course progress
 
 ```bash
-bootdev-starters progress                    # 当前课程
-bootdev-starters progress <course>           # 指定课程
-bootdev-starters progress --json             # 原始进度 JSON
-bootdev-starters progress --feed --limit 10  # 最近完成记录
+bootdev-starters progress                    # current course
+bootdev-starters progress <course>           # a specific course
+bootdev-starters progress --json             # raw progress JSON
+bootdev-starters progress --feed --limit 10  # recent completions
 ```
 
-输出包含必修课时的完成数、百分比、下一个未完成课时，以及每章的完成情况。`--feed` 显示最近完成课时的用户、课程和事件 UUID。
+Output includes the number and percentage of completed required lessons, the next incomplete lesson, and per-chapter completion. `--feed` shows user, course, and event UUIDs for recent completions.
 
-进度只统计 `isRequired` 的课时；`isComplete` 且未 `isReset` 才算完成。
+Only `isRequired` lessons count toward progress; a lesson counts as complete when `isComplete` is true and it has not been reset (`isReset` is false).
 
-### `submit` — 提交课时
+### `submit` — submit a lesson
 
 ```bash
 bootdev-starters submit [lesson] [options]
 ```
 
-省略 `lesson` 时，使用当前目录的 `.bootdev-current` 或本地文件匹配结果。
+When `lesson` is omitted, the current directory's `.bootdev-current` or local-file matching is used.
 
-| 选项 | 说明 |
+| Option | Description |
 |---|---|
-| `-a, --answer VALUE` | 选择题答案，可重复；支持选项序号（`2`）或完整答案文本 |
-| `--input TEXT` | 文本题、面试题的回答；代码题的附加输入 |
-| `--input-file FILE` | 从文件读取回答 |
-| `--directory DIR` | 代码题读取文件的目录，默认 `.` |
-| `--repo URL` / `--input URL` | GitHub checks 课的仓库地址；省略时交互提示或读 stdin |
-| `--command CMD` | shell 课要执行的命令，可重复 |
-| `--image IMAGE` | shell 课容器镜像，默认 `ubuntu:24.04` |
-| `--runtime` | shell 课运行环境：`auto` / `native` / `docker` / `podman` / `wsl` |
-| `--dry-run` | 只打印将发送的 JSON，不发请求；无需登录 |
+| `-a, --answer VALUE` | Multiple-choice answer, repeatable; accepts an option number (`2`) or the full answer text |
+| `--input TEXT` | Answer for text/interview lessons; extra input for code lessons |
+| `--input-file FILE` | Read the answer from a file |
+| `--directory DIR` | Directory to read code-lesson files from, default `.` |
+| `--repo URL` / `--input URL` | Repository URL for GitHub checks lessons; prompts interactively or reads stdin when omitted |
+| `--command CMD` | Command to run for shell lessons, repeatable |
+| `--image IMAGE` | Container image for shell lessons, default `ubuntu:24.04` |
+| `--runtime` | Shell runtime: `auto` / `native` / `docker` / `podman` / `wsl` |
+| `--dry-run` | Print the JSON that would be sent without making a request; no login required |
 
-示例：
+Examples:
 
 ```bash
-# 选择题：按题目顺序传入答案
+# Multiple choice: pass answers in question order
 bootdev-starters submit <lesson> -a 2 -a "for loop"
 
-# 文本题：直接传回答，或从 stdin 读取
+# Text lesson: pass the answer directly, or read it from stdin
 bootdev-starters submit <lesson> --input "A mutex guards shared state."
 
-# 代码题：读取当前目录的 starter files
+# Code lesson: read starter files from the current directory
 bootdev-starters submit <lesson> --directory .
 
-# 先检查请求体
+# Inspect the request body first
 bootdev-starters submit <lesson> -a 1 --dry-run
 ```
 
-支持的课型：
+Supported lesson types:
 
-- `type_choice`：提交 `{"inputs": [...]}`。
-- `type_text_input` / `type_interview_chat`：提交 `{"input": "..."}`。
-- `type_code` / `type_code_tests`：提交文件内容、`codeLastModAt` 和可选的 `input`。
-- `type_shell`：把 `--command` 的结果整理成 `{"shellResults": [...]}`。
-- `type_code_sql`：执行本地 SQL 后提交 `{"files", "headings", "rows", "codeLastModAt"}`。
-- `type_github_checks`：提交 `{"input": "<repo URL>"}`，仓库检查由服务端完成。
-- `type_cli`：桥接官方 CLI，执行 `bootdev submit <lesson-uuid>`；未安装官方 CLI 时会给出安装提示。
+- `type_choice`: submits `{"inputs": [...]}`.
+- `type_text_input` / `type_interview_chat`: submits `{"input": "..."}`.
+- `type_code` / `type_code_tests`: submits the files with `input` set to the captured local run output, plus `codeLastModAt`.
+- `type_shell`: turns `--command` results into `{"shellResults": [...]}`.
+- `type_code_sql`: runs the local SQL, then submits `{"files", "headings", "rows", "codeLastModAt"}`.
+- `type_github_checks`: submits `{"input": "<repo URL>"}`; the server performs the repository checks.
+- `type_cli`: bridges to the official CLI, running `bootdev submit <lesson-uuid>`; prints installation instructions when the official CLI is not installed.
 
-代码题只提交课时定义的 starter files：按文件名读取 `--directory` 下的文件，缺失时回退到 starter 内容；不会扫描额外创建的文件。
+Code lessons only submit the starter files defined by the lesson: files are read by name from `--directory`, falling back to starter content when missing. Extra files you create are not scanned or submitted.
 
-提交成功时返回 `resultSlug: success`；`failure` 或 `system-error` 会以退出码 `1` 结束。`noop` 表示服务端没有产生新的完成记录（例如重复提交）。
+A successful submission returns `resultSlug: success`; `failure` or `system-error` exits with code `1`. `noop` means the server recorded no new completion (for example a duplicate submission).
 
-### `courses` — 列出课程
+### `courses` — list courses
 
 ```bash
-bootdev-starters courses            # 全部课程
-bootdev-starters courses python     # 按 slug/title 过滤
+bootdev-starters courses            # all courses
+bootdev-starters courses python     # filter by slug/title
 ```
 
-输出三列：`slug`、`uuid`、`title`。
+Output has three columns: `slug`, `uuid`, `title`.
 
-### `list` — 列出课时
+### `list` — list lessons
 
 ```bash
 bootdev-starters list [course]
 ```
 
-输出 `chapter/lesson-slug`、课时 UUID、标题。下载单个课时时可以直接复制 UUID。
+Output shows `chapter/lesson-slug`, lesson UUID, and title. You can copy the UUID to download a single lesson.
 
-### `lesson` — 下载单个课时的 starter files
+### `lesson` — download one lesson's starter files
 
 ```bash
 bootdev-starters lesson <lesson> [-o DIR] [--force] [--include-readme] [--run]
 ```
 
-| 参数 | 说明 |
+| Argument | Description |
 |---|---|
-| `-o, --output DIR` | 输出目录，默认 `starter-files/<lesson-slug>` |
-| `--force` | 覆盖已存在的文件 |
-| `--include-readme` | 同时写入 `README.md`（作业说明），并下载其中引用的 mp4 |
-| `--run` | 下载后直接运行支持的课型，不再询问 |
+| `-o, --output DIR` | Output directory, default `starter-files/<lesson-slug>` |
+| `--force` | Overwrite existing files |
+| `--include-readme` | Also write `README.md` (the assignment) and download mp4 files it references |
+| `--run` | Run the supported lesson type right after downloading, without prompting |
 
-免费课时也可以正常下载、本地运行和提交；免费与否只影响 Boot.dev 是否允许记录进度，客户端不会拦截。
+Free lessons can also be downloaded, run locally, and submitted; whether a lesson is free only affects whether Boot.dev allows recording progress, and the client never blocks on it.
 
-### `course` — 下载整门课
+### `course` — download a whole course
 
 ```bash
 bootdev-starters course [course] [-o DIR] [--force] [--include-readme]
 ```
 
-目录结构：
+Directory layout:
 
 ```
 starter-files/<course-slug>/<chapter-slug>/<lesson-slug>/
 ```
 
-整门课的所有课时都会被下载，包括免费课时。
+Every lesson in the course is downloaded, including free lessons.
 
-### `init` — 初始化学习目录
+### `init` — initialize a study directory
 
 ```bash
 bootdev-starters init [course] [directory] [-o DIR] [--force] [--run] [--include-readme]
 ```
 
-下载课程中的**第一个课时**到指定目录（默认当前目录），并写入 `.bootdev-current`。
+Downloads the **first lesson** of the course into the target directory (current directory by default) and writes `.bootdev-current`.
 
-### `next` / `prev` / `refetch` — 导航
+### `next` / `prev` / `refetch` — navigation
 
 ```bash
 bootdev-starters next    [course] [directory] [--include-readme] [--run]
@@ -256,75 +258,75 @@ bootdev-starters prev    [course] [directory] [--include-readme] [--run]
 bootdev-starters refetch [course] [directory] [--include-readme] [--run]
 ```
 
-- `next`：下一个课时；所有课时都走完时打印课程完成提示
-- `prev`：上一个课时
-- `refetch`：重新下载当前课时，并重置 `.bootdev-current`
+- `next`: the next lesson; prints a course-completion message when all lessons are done
+- `prev`: the previous lesson
+- `refetch`: re-download the current lesson and reset `.bootdev-current`
 
-这三个命令会**强制覆盖**目标文件（等同于 `--force`）。
+These three commands **force-overwrite** target files (equivalent to `--force`).
 
-### `current` — 查看当前课时
+### `current` — show the current lesson
 
 ```bash
 bootdev-starters current [course] --directory DIR
 ```
 
-优先读取 `.bootdev-current`；没有 marker 时，会用本地文件与 starter/solution 内容做相似度匹配（≥ 0.5 视为命中）。找不到时静默退出（退出码 0）。
+Reads `.bootdev-current` first. Without a marker, local files are matched against starter/solution content by similarity (≥ 0.5 counts as a match). Exits silently with code 0 when nothing matches.
 
-### `choice` — 本地选择题
+### `choice` — multiple-choice lessons, locally
 
 ```bash
 bootdev-starters choice <lesson> [--submit]
 ```
 
-逐题作答，最后打印得分。未登录时结果只保存在本地；登录后若在交互式终端运行，结束时会询问是否提交。`--submit` 跳过询问直接提交；显式要求提交但未登录（或带了 `--no-submit`）时会报错并以退出码 `1` 结束。
+Answers questions one by one and prints the score at the end. Without login, results stay local; after logging in, running in an interactive terminal asks whether to submit. `--submit` skips the prompt and submits directly; explicitly requesting submission without login (or with `--no-submit`) errors and exits with code `1`.
 
-### `text` — 本地文本题
+### `text` — text lessons, locally
 
 ```bash
 bootdev-starters text <lesson> [--submit]
 ```
 
-显示题目并接收一次输入。未登录时仅用于本地练习；登录后会询问是否提交，`--submit` 跳过询问。显式提交失败时退出码为 `1`。
+Shows the prompt and reads one line of input. Without login it is local practice only; after logging in it asks whether to submit, and `--submit` skips the prompt. An explicitly requested submission that fails exits with code `1`.
 
-### `doctor` — 检查本地环境
+### `doctor` — check the local environment
 
 ```bash
 bootdev-starters doctor <lesson> [--directory DIR] [--json]
 ```
 
-检查这一课在本地需要的文件和工具：starter files、语言工具链（Python / Go / TypeScript / C / Rust）、测试运行器（pytest、tsc、Bun、`go`、`clang`/`cc`），以及 SQL 课使用的 Boot.dev SQL API。GitHub checks 课会提示准备仓库 URL。
+Checks the files and tools this lesson needs locally: starter files, language toolchains (Python / Go / TypeScript / C / Rust), test runners (pytest, tsc, Bun, `go`, `clang`/`cc`), and the Boot.dev SQL API used by SQL lessons. GitHub checks lessons prompt you to prepare a repository URL.
 
-只做检查，不修改文件，也不会提交。`--json` 输出机器可读结果。
+Checks only — it never modifies files and never submits. `--json` prints machine-readable results.
 
-### `run` — 本地运行代码课
+### `run` — run code lessons locally
 
 ```bash
 bootdev-starters run <lesson> [--directory DIR] [--all] [--submit] [--dry-run]
 ```
 
-| 参数 | 说明 |
+| Argument | Description |
 |---|---|
-| `--directory DIR` | 本地课时目录，默认 `.` |
-| `--all` | 连 submit-only 用例一起跑（等价于网页上点 Submit 时跑的用例） |
-| `--submit` | 本地通过后提交；也会跑 submit-only 用例 |
-| `--repo URL` / `--input URL` | GitHub checks 课的仓库地址 |
-| `--command CMD` | shell 课要执行的命令，可重复 |
-| `--dry-run` | 只打印将发送的提交 JSON |
+| `--directory DIR` | Local lesson directory, default `.` |
+| `--all` | Also run submit-only cases (the cases that run when you click Submit on the web) |
+| `--submit` | Submit after local tests pass; also runs submit-only cases |
+| `--repo URL` / `--input URL` | Repository URL for GitHub checks lessons |
+| `--command CMD` | Commands to run for shell lessons, repeatable |
+| `--dry-run` | Only print the submission JSON that would be sent |
 
-各课型的行为：
+Behavior per lesson type:
 
-- `type_code`：运行入口文件，把 stdout 与课时期望输出逐行比较。
-- `type_code_tests`：默认只跑 run cases；`--all` 或 `--submit` 才跑 submit cases。
-- `type_code_sql`：调用 Boot.dev SQL API 执行本地 SQL 文件并打印结果。
-- `type_github_checks`：收集仓库 URL 后交给服务端检查；没传 `--repo`/`--input` 时，真终端会直接询问，管道会读 stdin。
-- `type_shell`：用 `--command` 给出的命令在本机 bash 或容器里执行，并按课时检查项匹配。
-- `type_cli`：桥接官方 `bootdev run`，不重写云端检查。
+- `type_code`: runs the entry file and compares stdout line-by-line with the lesson's expected output.
+- `type_code_tests`: runs only run cases by default; `--all` or `--submit` also runs submit cases.
+- `type_code_sql`: executes the local SQL files through the Boot.dev SQL API and prints the result.
+- `type_github_checks`: collects a repository URL and lets the server check it; without `--repo`/`--input`, a real terminal prompts inline and a pipe reads stdin.
+- `type_shell`: runs the `--command` commands in local bash or a container and matches them against the lesson checks.
+- `type_cli`: bridges to the official `bootdev run` without reimplementing cloud checks.
 
-测试类课时在临时副本里运行，并自动注入隐藏的 harness 文件（如 `unit_test.ts`、`munit.h`），不会改动本地文件。Go 课时如果缺少 `go.mod` 会自动补一个临时的；TypeScript 课时会先跑一次 `tsc --noEmit`。
+Test lessons run inside a temporary copy with hidden harness files injected automatically (such as `unit_test.ts` and `munit.h`), so local files are never modified. A missing `go.mod` is filled in temporarily for Go lessons, and TypeScript lessons are type-checked with `tsc --noEmit` first.
 
-本地通过不等于服务端一定通过：部分课程会在提交时追加隐藏用例。
+Passing locally does not guarantee passing on the server: some courses add hidden cases at submission time.
 
-### `shell` — 运行 shell 课时
+### `shell` — run shell lessons
 
 ```bash
 bootdev-starters shell <lesson> \
@@ -332,28 +334,28 @@ bootdev-starters shell <lesson> \
   [--image IMAGE] [--runtime auto|native|docker|podman|wsl] [--install-wsl]
 ```
 
-| 参数 | 说明 |
+| Argument | Description |
 |---|---|
-| `--directory DIR` | 本地工作目录，默认当前目录 |
-| `--command CMD` | 只运行一条命令，不进入交互式 shell |
-| `--run-init` | 先执行课时定义的 `initCommands` |
-| `--image IMAGE` | Docker/Podman 镜像，默认 `ubuntu:24.04` |
-| `--runtime` | 运行环境，默认 `auto` |
-| `--install-wsl` | Windows 上未找到 Linux 环境时自动安装 WSL2 |
+| `--directory DIR` | Local working directory, default the current directory |
+| `--command CMD` | Run a single command instead of entering an interactive shell |
+| `--run-init` | Run the lesson's `initCommands` first |
+| `--image IMAGE` | Docker/Podman image, default `ubuntu:24.04` |
+| `--runtime` | Runtime environment, default `auto` |
+| `--install-wsl` | Install WSL2 automatically on Windows when no Linux environment is found |
 
-`--runtime auto` 的选择顺序：
+`--runtime auto` resolution order:
 
-1. Linux → 本机 bash
-2. 有 `docker` → Docker
-3. 有 `podman` → Podman
-4. Windows 且有 `wsl.exe` → WSL
-5. Windows 且都没有 → 询问是否 `wsl --install`
+1. Linux → local bash
+2. `docker` available → Docker
+3. `podman` available → Podman
+4. Windows with `wsl.exe` → WSL
+5. Windows with neither → asks whether to run `wsl --install`
 
-Docker/Podman 会把当前目录挂载到容器内的 `/home/user`。如果想在 Linux 上强制用容器，传 `--runtime docker`。
+Docker/Podman mount the current directory at `/home/user` inside the container. To force a container on Linux, pass `--runtime docker`.
 
-`--submit` 会把每条 `--command` 的执行结果整理成 `shellResults` 提交；每个 `--command` 对应课时里的一条检查。不传 `--submit` 时只做本地匹配。
+`--submit` turns each `--command` result into `shellResults` and submits them; each `--command` corresponds to one check in the lesson. Without `--submit`, matching is local only.
 
-### `interview` — 模拟面试课
+### `interview` — mock interview lessons
 
 ```bash
 bootdev-starters interview <lesson> \
@@ -362,113 +364,113 @@ bootdev-starters interview <lesson> \
   [--llm-model MODEL] [--llm-base-url URL]
 ```
 
-默认 `auto` 的提供商选择：
+Default `auto` provider selection:
 
-1. 指定了 `--llm-command` → 用自定义命令
-2. 设置了 `OPENAI_API_KEY` → OpenAI 兼容接口
-3. 设置了 `ANTHROPIC_API_KEY` → Anthropic
-4. 都没有 → 打印提示并退出（不发起对话）
+1. `--llm-command` given → use the custom command
+2. `OPENAI_API_KEY` set → OpenAI-compatible API
+3. `ANTHROPIC_API_KEY` set → Anthropic API
+4. None of the above → print a hint and exit (no conversation started)
 
-Ollama 需要显式指定：`--llm-provider ollama`，默认地址 `http://localhost:11434`。
+Ollama must be selected explicitly with `--llm-provider ollama`; the default URL is `http://localhost:11434`.
 
-本地 OpenAI 兼容服务（`localhost` / `127.0.0.1` / `[::1]`）可以不设置 API key。对话中输入 `/quit` 退出。
+Local OpenAI-compatible services (`localhost` / `127.0.0.1` / `[::1]`) may omit the API key. Type `/quit` to exit the conversation.
 
-## 本地文件与状态
+## Local files and state
 
-### 目录布局
+### Directory layout
 
 ```
 .
-├── .bootdev-current          # 当前课程/课时（由 init/next/prev/refetch 写入）
-├── starter-files/            # lesson/course 的默认下载位置
+├── .bootdev-current          # current course/lesson (written by init/next/prev/refetch)
+├── starter-files/            # default download location for lesson/course
 │   └── <course-slug>/
 │       └── <chapter-slug>/
 │           └── <lesson-slug>/
-└── README.md                 # --include-readme 时生成
+└── README.md                 # generated with --include-readme
 ```
 
 ### `.bootdev-current`
 
-制表符分隔的纯文本：
+Tab-separated plain text:
 
 ```
 <course-slug>\t<chapter-slug>/<lesson-slug>
 ```
 
-也兼容旧的 JSON 格式（`lessonUUID` 或 `lesson` 字段）。
+The legacy JSON format is also supported (`lessonUUID` or `lesson` field).
 
-### README 和视频
+### README and videos
 
-`--include-readme` 会：
+`--include-readme` will:
 
-- 把课时说明渲染成 `README.md`
-- 把 README 中引用的 `.mp4` 下载到同目录，并改写为本地相对路径
-- 如果目标文件已存在且没有 `--force`，会拒绝覆盖
+- render the lesson instructions into `README.md`
+- download `.mp4` files referenced by the README into the same directory and rewrite them as local relative paths
+- refuse to overwrite existing files unless `--force` is given
 
-### 覆盖规则
+### Overwrite rules
 
-| 命令 | 默认行为 |
+| Command | Default behavior |
 |---|---|
-| `lesson` / `course` | 已存在则报错，需要 `--force` |
-| `init` | 已存在则报错，需要 `--force` |
-| `next` / `prev` / `refetch` | 直接覆盖 |
+| `lesson` / `course` | errors when files exist; needs `--force` |
+| `init` | errors when files exist; needs `--force` |
+| `next` / `prev` / `refetch` | overwrite directly |
 
-## 课型支持
+## Lesson type support
 
-所有课型都可以下载 starter files。本地运行和提交的支持情况：
+Starter files can be downloaded for every lesson type. Local running and submission support:
 
-| 课型 | 本地运行 | 提交 | 说明 |
+| Type | Local run | Submit | Notes |
 |---|---|---|---|
-| `type_choice` | ✅ `choice` | ✅ `submit` / `choice --submit` | 本地判分后提交答案 |
-| `type_text_input` | ✅ `text` | ✅ `submit` / `text --submit` | 提交单段文本 |
-| `type_interview_chat` | ✅ `interview` | ✅ `submit --input` | 本地面试需要 LLM；提交最终回答 |
-| `type_shell` | ✅ `shell` | ✅ `shell --submit` / `submit --command` | 提交逐条 `shellResults` |
-| `type_cli` | 官方 CLI | ✅ 桥接 | 执行 `bootdev submit <lesson-uuid>` |
-| `type_code` | ✅ `run` | ✅ `run --submit` / `submit` | 运行入口并比较期望输出 |
-| `type_code_tests` | ✅ `run` | ✅ `run --submit` / `submit` | 支持 Python / Go / TypeScript / JavaScript / C / Rust |
-| `type_code_sql` | ✅ `run` | ✅ `run --submit` / `submit` | 通过 Boot.dev SQL API 执行 |
-| `type_github_checks` | URL 收集 | ✅ `submit --repo` | 仓库检查由服务端完成 |
+| `type_choice` | ✅ `choice` | ✅ `submit` / `choice --submit` | grade locally, then submit answers |
+| `type_text_input` | ✅ `text` | ✅ `submit` / `text --submit` | submits a single text answer |
+| `type_interview_chat` | ✅ `interview` | ✅ `submit --input` | local interview needs an LLM; submits the final answer |
+| `type_shell` | ✅ `shell` | ✅ `shell --submit` / `submit --command` | submits per-command `shellResults` |
+| `type_cli` | official CLI | ✅ bridged | runs `bootdev submit <lesson-uuid>` |
+| `type_code` | ✅ `run` | ✅ `run --submit` / `submit` | runs the entry file and compares expected output |
+| `type_code_tests` | ✅ `run` | ✅ `run --submit` / `submit` | supports Python / Go / TypeScript / JavaScript / C / Rust |
+| `type_code_sql` | ✅ `run` | ✅ `run --submit` / `submit` | executed through the Boot.dev SQL API |
+| `type_github_checks` | URL collection | ✅ `submit --repo` | repository checks run server-side |
 
-`type_code_tests` 的本地运行细节：
+Local test-lesson details:
 
-| 语言 | 运行器 | 默认用例 | `--all` / `--submit` |
+| Language | Runner | Default cases | `--all` / `--submit` |
 |---|---|---|---|
-| Python | pytest | 跳过 `pytest.mark.submit` | 包含 submit 用例 |
+| Python | pytest | skips `pytest.mark.submit` | includes submit cases |
 | Go | `go test` | `withSubmit=false` | `withSubmit=true` |
 | TypeScript | Bun / tsx + `tsc --noEmit` | `withSubmit=false` | `withSubmit=true` |
 | JavaScript | Bun / node | `withSubmit=false` | `withSubmit=true` |
-| C | clang / cc | 只编译 RUN 用例 | 通过 `BOOTDEV_SUBMIT=1` 跑 SUBMIT 用例 |
-| Rust | cargo test / rustc --test | 全部 | 全部 |
+| C | clang / cc | compiles RUN cases only | runs SUBMIT cases via `BOOTDEV_SUBMIT=1` |
+| Rust | cargo test / rustc --test | all | all |
 
-## 常见问题
+## FAQ
 
-**免费课时会怎样？**
+**What happens with free lessons?**
 
-免费课时的 starter files 也能下载、本地运行和提交，客户端不会因为 `isFree` 拦截。能否记入 Boot.dev 进度由账号权限决定：免费课时通常可以直接记录，付费课时需要会员；没有权限时服务端会拒绝，客户端会把结果原样显示出来。
+Free_lesson starter files can also be downloaded, run locally, and submitted; the client never blocks on `isFree`. Whether progress is recorded is up to your account permissions: free lessons can usually record progress, paid lessons need a membership. Without permission the server rejects the submission and the client shows the result as-is.
 
-**为什么 `type_cli` 提示需要官方 CLI？**
+**Why does `type_cli` say it needs the official CLI?**
 
-`type_cli` 的检查逻辑（跑命令、比对输出）在官方 CLI 里。本客户端不重写这套检查：`run` 会执行 `bootdev run <lesson-uuid>`，`submit` 会执行 `bootdev submit <lesson-uuid>`。`type_github_checks` 现在可以直接提交仓库 URL，GitHub 检查由 Boot.dev 服务端完成。
+The check logic for `type_cli` (run commands, compare output) lives in the official CLI. This client does not reimplement it: `run` executes `bootdev run <lesson-uuid>` and `submit` executes `bootdev submit <lesson-uuid>`. `type_github_checks` can now submit a repository URL directly, with GitHub checks performed by the Boot.dev server.
 
-**`next` 提示 “Could not find the current lesson”？**
+**`next` says "Could not find the current lesson"?**
 
-当前目录没有 `.bootdev-current`，且本地文件与课时内容匹配度不足。先运行 `init`，或显式传入课程参数。
+The current directory has no `.bootdev-current`, and local files do not match any lesson well enough. Run `init` first, or pass the course explicitly.
 
-**Docker 已安装，但 `auto` 用了本机 bash？**
+**Docker is installed, but `auto` used local bash?**
 
-Linux 上 `auto` 优先用本机 bash；要用容器加 `--runtime docker`。macOS / Windows 上 `auto` 会优先找 Docker / Podman / WSL。
+On Linux, `auto` prefers local bash; add `--runtime docker` to force a container. On macOS / Windows, `auto` looks for Docker / Podman / WSL first.
 
-**公司网络需要代理？**
+**Does my company network need a proxy?**
 
-httpx 会读取 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 环境变量。
+httpx reads the `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` environment variables.
 
-**会读取我的 Boot.dev 凭据吗？**
+**Will it read my Boot.dev credentials?**
 
-只有登录、读取进度和提交时会读取。匿名命令不会附带 token；加 `--anonymous` 可以强制忽略已保存的凭据。凭据与官方 CLI 共用同一份配置文件，但不需要安装官方 CLI。
+Only login, progress reads, and submissions read them. Anonymous commands never attach a token; `--anonymous` forces saved credentials to be ignored. Credentials share the config file with the official CLI, but installing the official CLI is not required.
 
-**配置文件在哪里？**
+**Where is the config file?**
 
-查找顺序：
+Lookup order:
 
 1. `--config PATH`
 2. `BOOTDEV_CONFIG`
@@ -476,18 +478,18 @@ httpx 会读取 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 环境变量。
 4. `~/.config/bootdev/config.yaml`
 5. `~/.bootdev.yaml`
 
-都没有时，会创建 `$XDG_CONFIG_HOME/bootdev/config.yaml`（设置了 XDG 时）或 `~/.bootdev.yaml`。文件以 `0600` 原子写入，未知键（例如官方的 `color`）会保留。
+When none exist, `$XDG_CONFIG_HOME/bootdev/config.yaml` (when XDG is set) or `~/.bootdev.yaml` is created. The file is written atomically with `0600` permissions, and unknown keys (such as the official `color`) are preserved.
 
-## 退出码
+## Exit codes
 
-| 退出码 | 含义 |
+| Code | Meaning |
 |---|---|
-| `0` | 成功（包括 `current` 找不到当前课时、提交结果为 `noop`） |
-| `1` | 运行时错误、网络错误、文件冲突、外部命令失败、提交结果为 `failure`/`system-error` |
+| `0` | success (including `current` finding no lesson, and submit result `noop`) |
+| `1` | runtime error, network error, file conflict, external command failure, submit result `failure`/`system-error` |
 
-错误信息输出到 stderr，格式为 `error: ...`。
+Errors are printed to stderr in the form `error: ...`.
 
-## 开发
+## Development
 
 ```bash
 uv sync
@@ -496,9 +498,9 @@ uv run ty check src tests
 uv run python -m unittest discover -s tests
 ```
 
-`ruff` 负责 lint，`ty` 负责类型检查。提交前建议三条都跑一遍。
+`ruff` handles linting and `ty` handles type checking. Run all three before committing.
 
-## 开发者文档
+## Developer docs
 
-- [docs/architecture.md](docs/architecture.md)：模块划分、依赖方向、认证/刷新流程、httpx 选型
-- [docs/progress-model.md](docs/progress-model.md)：官方前端进度模型、提交流程、端点与 payload
+- [docs/architecture.md](docs/architecture.md): module layout, dependency direction, auth/refresh flow, why httpx
+- [docs/progress-model.md](docs/progress-model.md): official frontend progress model, submission flow, endpoints and payloads
