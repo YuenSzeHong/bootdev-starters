@@ -104,6 +104,13 @@ _e = e => submitCallback({shellResults: e})                 // shell
 | `type_interview_chat` | `{"input": "..."}` |
 | `type_shell` | `{"shellResults": [...]}` |
 | `type_code` / `type_code_tests` | `{"input": <本地运行 stdout>, "files": [{name, content, isHidden, isReadonly}], "codeLastModAt"?}`；`input` 是编辑器收集的运行输出（CodeEditor 的 `submitCallback(on(U.value), t.files)`，`t.files` 为全部文件原样对象），不是 stdin；发空字符串会判 `failure` |
+
+代码提交的完整形状（逐项对照前端 bundle，非猜测）：
+
+- 提交入口：CodeEditor 运行后调 `submitCallback(on(U.value), t.files)`，其中 `t.files = currentFiles.map(e => ({...e}))` 为运行开始时的文件快照；`on()` 把输出块拼接（字符串原样、对象 JSON 化）。
+- `currentFiles` = 课时 `starterFiles` 原数组的深拷贝（`st()` 返回原始数组、`tt()` 为 JSON 深拷贝），不按 hidden/readonly 过滤；条目字段恰为 API 返回的 `{name, content, isHidden, isReadonly}`。可编辑文件的 `content` 为编辑器当前内容，其余为 starter 内容。
+- `ue(e, t) => submitCallback({input: e, files: t, codeLastModAt: source.codeLastMod})`；页面层只追加 `contentLastMod: lesson.lastMod`，请求层追加 `userTimezone`，不改动 `input`/`files`。
+- SQL 同理：`ge(headings, rows, files)`，`files` 为同一份全量文件对象。
 | `type_code_sql` | `{"files", "headings", "rows", "codeLastModAt"}` |
 | `type_github_checks` | `{"input": "<repo URL>"}` |
 | `type_cli` | 由官方 CLI 构造 `cliResults` |

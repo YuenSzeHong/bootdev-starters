@@ -142,6 +142,29 @@ class CodeTests(unittest.TestCase):
             ],
         )
 
+    def test_payload_includes_hidden_files(self) -> None:
+        # The web editor clones the raw starterFiles array (hidden entries
+        # included, e.g. unit_test.ts) and submits it unchanged.
+        lesson = self.lesson()
+        lesson["lessonDataCode"]["starterFiles"] = [
+            {"name": "main.py", "content": "local"},
+            {
+                "name": "unit_test.py",
+                "content": "harness",
+                "isHidden": True,
+                "isReadonly": True,
+            },
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = build_payload(
+                lesson, input_text="", directory=Path(temporary)
+            )
+        self.assertEqual(
+            [file["name"] for file in payload["files"]],
+            ["main.py", "unit_test.py"],
+        )
+        self.assertTrue(payload["files"][1]["isHidden"])
+
     def test_rejects_unsafe_starter_paths(self) -> None:
         lesson = self.lesson()
         lesson["lessonDataCode"]["starterFiles"] = [

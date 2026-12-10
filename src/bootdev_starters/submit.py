@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from .auth import Session
-from .content import lesson_data, safe_file_path, starter_files
+from .content import lesson_data, lesson_files, safe_file_path
 
 
 class UnsupportedLesson(RuntimeError):
@@ -77,7 +77,11 @@ def build_choice_answers(lesson: dict, values: list[str]) -> list[str]:
 
 def collect_code_files(lesson: dict, directory: Path) -> list[dict]:
     files: list[dict] = []
-    for entry in starter_files(lesson):
+    # The web editor's file list is a deep clone of the raw starterFiles
+    # array (hidden and readonly entries included) and submits it as-is;
+    # mirror that exactly. Hidden files are not downloaded locally, so
+    # their starter content is used.
+    for entry in lesson_files(lesson, include_hidden=True):
         name = entry.get("name")
         if not isinstance(name, str):
             continue
